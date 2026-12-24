@@ -4,7 +4,8 @@ from datetime import date, datetime, timedelta
 from types import SimpleNamespace
 
 from app.services import mensajes_paciente as m
-from app.services.presupuesto_pdf import build_presupuesto_pdf, numero_presupuesto
+from app.models.usuarios import Especialidad
+from app.services.presupuesto_pdf import build_presupuesto_pdf, etiqueta_especialidad, numero_presupuesto
 
 MARTES = datetime(2027, 1, 5, 10, 30)
 
@@ -92,3 +93,9 @@ def test_presupuesto_pdf_largo_ocupa_varias_paginas():
     ]
     pdf = build_presupuesto_pdf(_presupuesto(items=items), USUARIO, 60 * 45000)
     assert len(re.findall(rb"/Type\s*/Page(?!s)", pdf)) >= 3
+
+
+def test_especialidad_se_muestra_con_su_nombre_y_no_como_enum():
+    assert etiqueta_especialidad(SimpleNamespace(especialidad=Especialidad.odontologia)) == "Odontología"
+    assert etiqueta_especialidad(SimpleNamespace(especialidad="kinesiologia")) == "Kinesiología"
+    assert etiqueta_especialidad(SimpleNamespace(especialidad=None)) == ""

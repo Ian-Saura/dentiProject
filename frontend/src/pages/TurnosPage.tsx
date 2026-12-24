@@ -426,20 +426,21 @@ export default function TurnosPage() {
                       <span className="text-gray-600 font-medium">Total turnos</span>
                       <span className="text-2xl font-bold text-gray-900">{turnosDelDia.length}</span>
                     </div>
-                    <div className="grid grid-cols-3 gap-2 sm:gap-3">
-                      <div className="text-center p-3 bg-green-50 rounded-lg">
-                        <p className="text-xs text-gray-600 mb-1">Confirmados</p>
-                        <p className="text-xl font-bold text-green-600">{confirmados}</p>
-                      </div>
-                      <div className="text-center p-3 bg-blue-50 rounded-lg">
-                        <p className="text-xs text-gray-600 mb-1">Reservados</p>
-                        <p className="text-xl font-bold text-blue-600">{reservados}</p>
-                      </div>
-                      <div className="text-center p-3 bg-purple-50 rounded-lg">
-                        <p className="text-xs text-gray-600 mb-1">Completados</p>
-                        <p className="text-xl font-bold text-purple-600">{completados}</p>
-                      </div>
-                    </div>
+                    <dl className="divide-y divide-gray-100 text-sm">
+                      {[
+                        { etiqueta: 'Confirmados', valor: confirmados, punto: 'bg-green-500' },
+                        { etiqueta: 'Reservados', valor: reservados, punto: 'bg-blue-500' },
+                        { etiqueta: 'Completados', valor: completados, punto: 'bg-purple-500' },
+                      ].map((fila) => (
+                        <div key={fila.etiqueta} className="flex items-center justify-between py-2.5">
+                          <dt className="flex items-center gap-2 text-gray-600">
+                            <span className={`h-2 w-2 rounded-full ${fila.punto}`} />
+                            {fila.etiqueta}
+                          </dt>
+                          <dd className="font-semibold tabular-nums text-gray-900">{fila.valor}</dd>
+                        </div>
+                      ))}
+                    </dl>
                   </div>
                 );
               })()}

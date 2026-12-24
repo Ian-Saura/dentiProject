@@ -356,51 +356,48 @@ export default function CalendarioTurnos({
   return (
     <div className="bg-white rounded-lg shadow">
       {/* Header */}
-      <div className="p-4 border-b flex items-center justify-between">
-        <div className="flex items-center gap-4">
+      <div className="p-4 border-b flex flex-wrap items-center justify-between gap-3">
+        <div className="flex min-w-[14rem] flex-1 items-center gap-1">
           <button
             onClick={viewMode === 'agenda' ? prevDay : prevMonth}
-            className="p-2 hover:bg-gray-100 rounded transition-colors"
+            className="shrink-0 p-2 hover:bg-gray-100 rounded transition-colors"
             title={viewMode === 'agenda' ? 'Día anterior' : 'Mes anterior'}
+            aria-label={viewMode === 'agenda' ? 'Día anterior' : 'Mes anterior'}
           >
             ←
           </button>
-          <h2 className="text-lg font-semibold">
-            {viewMode === 'agenda' 
+          <h2 className="min-w-0 flex-1 text-center text-base font-semibold leading-tight sm:text-lg">
+            {viewMode === 'agenda'
               ? `${DIAS_SEMANA[selectedDate.getDay()]}, ${selectedDate.getDate()} de ${MESES[selectedDate.getMonth()]} ${selectedDate.getFullYear()}`
               : `${MESES[selectedDate.getMonth()]} ${selectedDate.getFullYear()}`
             }
           </h2>
           <button
             onClick={viewMode === 'agenda' ? nextDay : nextMonth}
-            className="p-2 hover:bg-gray-100 rounded transition-colors"
+            className="shrink-0 p-2 hover:bg-gray-100 rounded transition-colors"
             title={viewMode === 'agenda' ? 'Día siguiente' : 'Mes siguiente'}
+            aria-label={viewMode === 'agenda' ? 'Día siguiente' : 'Mes siguiente'}
           >
             →
           </button>
         </div>
 
-        <div className="flex gap-2">
-          <button
-            onClick={() => setViewMode('calendar')}
-            className={`px-4 py-2 rounded ${
-              viewMode === 'calendar'
-                ? 'bg-blue-500 text-white'
-                : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
-            }`}
-          >
-            Mes
-          </button>
-          <button
-            onClick={() => setViewMode('agenda')}
-            className={`px-4 py-2 rounded ${
-              viewMode === 'agenda'
-                ? 'bg-blue-500 text-white'
-                : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
-            }`}
-          >
-            Agenda
-          </button>
+        <div className="flex w-full shrink-0 gap-1 rounded-lg bg-gray-100 p-1 sm:w-auto">
+          {([
+            { modo: 'calendar', etiqueta: 'Mes' },
+            { modo: 'agenda', etiqueta: 'Agenda' },
+          ] as const).map(({ modo, etiqueta }) => (
+            <button
+              key={modo}
+              onClick={() => setViewMode(modo)}
+              aria-pressed={viewMode === modo}
+              className={`flex-1 rounded-md px-4 py-1.5 text-sm font-medium transition-colors sm:flex-none ${
+                viewMode === modo ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-600 hover:text-gray-900'
+              }`}
+            >
+              {etiqueta}
+            </button>
+          ))}
         </div>
       </div>
 

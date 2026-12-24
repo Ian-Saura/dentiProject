@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { motion, AnimatePresence } from 'framer-motion';
+import { etiquetaEspecialidad, etiquetaPlan } from '../utils/etiquetas';
 import {
   Home,
   Calendar,
@@ -160,8 +161,8 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
                 <p className="text-sm font-semibold text-gray-900 truncate">
                   {user?.nombre}
                 </p>
-                <p className="text-xs text-gray-600 capitalize font-medium">
-                  {user?.especialidad} • <span className="text-primary-600">{user?.plan}</span>
+                <p className="text-xs text-gray-600 font-medium">
+                  {etiquetaEspecialidad(user?.especialidad)} • <span className="text-primary-600">{etiquetaPlan(user?.plan)}</span>
                 </p>
               </div>
             </motion.div>

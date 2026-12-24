@@ -1,3 +1,4 @@
+import axios from 'axios';
 import api from './api';
 import { AuthResponse, User } from '@/types';
 
@@ -74,6 +75,25 @@ export const authService = {
     const response = await api.get<User>('/auth/me');
     localStorage.setItem('user_info', JSON.stringify(response.data));
     return response.data;
+  },
+
+  /**
+   * Actualiza los datos guardados del usuario sin efectos visibles: si la sesión venció o la consulta
+   * falla, no muestra avisos ni redirige (eso lo hace la primera consulta real de una pantalla privada).
+   */
+  async refreshUserInfoSilently(): Promise<User | null> {
+    const token = localStorage.getItem('access_token');
+    if (!token) return null;
+    try {
+      const response = await axios.get<User>(`${api.defaults.baseURL}/auth/me`, {
+        headers: { Authorization: `Bearer ${token}` },
+        timeout: 10000,
+      });
+      localStorage.setItem('user_info', JSON.stringify(response.data));
+      return response.data;
+    } catch {
+      return null;
+    }
   },
 
   getUserInfo(): User | null {

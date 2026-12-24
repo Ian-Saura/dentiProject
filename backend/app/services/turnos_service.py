@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import secrets
 from typing import List, Optional
-from datetime import date, time, datetime, timedelta
+from datetime import date, time, datetime, timedelta, timezone
 
 from sqlalchemy.orm import Session
 from fastapi import HTTPException
@@ -17,6 +17,15 @@ from app.schemas.turnos import (
 )
 from app.repositories import turnos as turnos_repo
 from app.repositories import link_turnos as link_turnos_repo
+
+# Los consultorios trabajan con hora de Argentina (UTC-3, sin horario de verano); el servidor corre en UTC.
+ZONA_CONSULTORIO = timezone(timedelta(hours=-3))
+
+
+def ahora_consultorio() -> datetime:
+    """Fecha y hora actuales del consultorio, sin zona (igual que las fechas y horas guardadas)."""
+    return datetime.now(ZONA_CONSULTORIO).replace(tzinfo=None)
+
 
 
 class TurnosService:
@@ -52,7 +61,8 @@ class TurnosService:
             )
         
         # Verificar límites de anticipación
-        hoy = date.today()
+        ahora = ahora_consultorio()
+        hoy = ahora.date()
         min_fecha = hoy + timedelta(days=config.dias_anticipacion_min)
         max_fecha = hoy + timedelta(days=config.dias_anticipacion_max)
         
@@ -119,7 +129,10 @@ class TurnosService:
                         duracion_minutos=duracion_minutos
                     )
                     
-                    if disponible:
+                    # Un horario de hoy que ya empezó no se ofrece
+                    ya_paso = current_date == hoy and hora_actual <= ahora.time()
+
+                    if disponible and not ya_paso:
                         slots.append(SlotDisponible(
                             fecha=current_date,
                             hora_inicio=hora_actual,
@@ -253,7 +266,8 @@ class TurnosService:
             )
         
         # Verificar anticipación
-        hoy = date.today()
+        ahora = ahora_consultorio()
+        hoy = ahora.date()
         min_fecha = hoy + timedelta(days=config.dias_anticipacion_min)
         max_fecha = hoy + timedelta(days=config.dias_anticipacion_max)
         
@@ -269,6 +283,12 @@ class TurnosService:
                 detail=f"No puede reservar con más de {config.dias_anticipacion_max} días de anticipación"
             )
         
+        if fecha == hoy and hora_inicio <= ahora.time():
+            raise HTTPException(
+                status_code=400,
+                detail="Ese horario ya pasó. Elegí otro."
+            )
+
         # Verificar día bloqueado
         if str(fecha) in config.dias_bloqueados:
             raise HTTPException(

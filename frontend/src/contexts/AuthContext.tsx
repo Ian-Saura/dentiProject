@@ -66,6 +66,11 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
             if (!storedUser.activo) {
               console.log('User is inactive, will redirect to suspended page');
             }
+            // Los datos guardados pueden estar viejos (por ejemplo, el plan después de un pago):
+            // se actualizan en segundo plano sin cerrar la sesión si la consulta falla.
+            authService.refreshUserInfoSilently().then((actualizado) => {
+              if (actualizado) setUser(actualizado);
+            });
           } else {
             // If no stored user info, try to fetch from backend
             try {

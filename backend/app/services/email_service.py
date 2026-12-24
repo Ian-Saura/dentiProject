@@ -114,6 +114,10 @@ def send_email(
     if not settings.smtp_host:
         logger.info("Correo no enviado (SMTP sin configurar): '{}'", subject)
         return False
+    if settings.smtp_user and not settings.smtp_password:
+        # Sin contraseña no se intenta: cada intento fallido cuenta como un inicio de sesión rechazado.
+        logger.info("Correo no enviado (falta SMTP_PASSWORD): '{}'", subject)
+        return False
 
     try:
         deliver(msg)

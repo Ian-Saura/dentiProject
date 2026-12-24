@@ -101,14 +101,21 @@ def numero_presupuesto(presupuesto) -> str:
     return f"PRE-{presupuesto.fecha_emision.year}-{presupuesto.id:04d}"
 
 
+def etiqueta_especialidad(usuario) -> str:
+    """Especialidad del profesional lista para mostrar ("Odontología")."""
+    valor = getattr(usuario, "especialidad", None)
+    # En el modelo es un Enum: str() daría "Especialidad.odontologia".
+    crudo = str(getattr(valor, "value", valor) or "")
+    return ESPECIALIDAD_LABELS.get(crudo, crudo.replace("_", " ").title())
+
+
 def build_presupuesto_pdf(presupuesto, usuario, total: float) -> bytes:
     numero = numero_presupuesto(presupuesto)
     profesional = (getattr(presupuesto, "nombre_profesional", None) or "").strip() or " ".join(
         part for part in [getattr(usuario, "nombre", None), getattr(usuario, "apellido", None)] if part
     ) or "Profesional"
     matricula = (getattr(presupuesto, "matricula_profesional", None) or "").strip()
-    especialidad_raw = str(getattr(usuario, "especialidad", None) or "")
-    especialidad = ESPECIALIDAD_LABELS.get(especialidad_raw, especialidad_raw.replace("_", " ").title())
+    especialidad = etiqueta_especialidad(usuario)
     paciente = presupuesto.paciente
     paciente_nombre = f"{paciente.nombre} {paciente.apellido}".strip() if paciente else "Paciente"
     paciente_dni = paciente.dni if paciente and paciente.dni else None

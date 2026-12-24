@@ -10,6 +10,7 @@ import UpgradeBanner from '../components/UpgradeBanner';
 import { motion } from 'framer-motion';
 import { formatCurrency } from '@/utils/formatNumber';
 import { saludoDelDia } from '@/utils/saludo';
+import { etiquetaEspecialidad } from '@/utils/etiquetas';
 import {
   DollarSign,
   Calendar,
@@ -51,6 +52,11 @@ const DashboardPage: React.FC = () => {
     analyticsService.getPuntoEquilibrio,
     { refetchInterval: 60000 }
   );
+
+  // Sin costos fijos cargados la cuenta daría 0/0: se muestra un estado sin datos en vez de "NaN%".
+  const horasNecesarias = puntoEquilibrio ? Math.ceil(puntoEquilibrio.consultas_necesarias_mes) : 0;
+  const porcentajeEquilibrio =
+    puntoEquilibrio && horasNecesarias > 0 ? (puntoEquilibrio.consultas_ultimo_mes / horasNecesarias) * 100 : null;
 
   // Fetch plan status
   const { data: planStatus } = useQuery('plan-status', plansService.getMyPlanStatus);
@@ -107,7 +113,7 @@ const DashboardPage: React.FC = () => {
               transition={{ delay: 0.3 }}
               className="text-white/90 mt-2 text-sm sm:text-base md:text-lg font-medium"
             >
-              Dashboard Premium{user?.especialidad ? ` · ${user.especialidad.charAt(0).toUpperCase() + user.especialidad.slice(1)}` : ''}
+              Dashboard Premium{user?.especialidad ? ` · ${etiquetaEspecialidad(user.especialidad)}` : ''}
             </motion.p>
           </div>
           <motion.div
@@ -196,7 +202,7 @@ const DashboardPage: React.FC = () => {
                 <Award className="h-5 w-5" />
               </div>
               <p className="text-white/90 text-xs font-medium mb-1">Más Popular</p>
-              <p className="text-base font-bold mb-1 leading-tight truncate">{resumen?.tratamiento_popular || 'N/A'}</p>
+              <p className="text-base font-bold mb-1 leading-tight truncate">{resumen?.tratamiento_popular || 'Sin datos aún'}</p>
               <p className="text-white/80 text-xs font-medium">tratamiento top</p>
             </div>
           </motion.div>
@@ -208,7 +214,7 @@ const DashboardPage: React.FC = () => {
         <AnimatedCard delay={0.3} className="h-full">
           <MetricCard
             title="Última Consulta"
-            value={kpis?.dias_desde_ultima_consulta ? `${kpis.dias_desde_ultima_consulta} días` : 'Hoy'}
+            value={!resumen?.total_consultas ? 'Sin registros' : kpis?.dias_desde_ultima_consulta ? `${kpis.dias_desde_ultima_consulta} días` : 'Hoy'}
             icon={Clock}
             color={kpis?.dias_desde_ultima_consulta && kpis.dias_desde_ultima_consulta > 7 ? 'red' : 'green'}
           />
@@ -295,9 +301,9 @@ const DashboardPage: React.FC = () => {
                 </div>
                 <div className="bg-white/10 rounded-lg p-3 sm:p-4">
                   <p className="text-xs sm:text-sm opacity-90">% Equilibrio Alcanzado</p>
-                  <p className="text-xl sm:text-2xl font-bold">{((puntoEquilibrio.consultas_ultimo_mes / Math.ceil(puntoEquilibrio.consultas_necesarias_mes)) * 100).toFixed(1)}%</p>
+                  <p className="text-xl sm:text-2xl font-bold">{porcentajeEquilibrio === null ? '—' : `${porcentajeEquilibrio.toFixed(1)}%`}</p>
                   <p className="text-xs opacity-75 mt-1">
-                    {puntoEquilibrio.consultas_ultimo_mes >= Math.ceil(puntoEquilibrio.consultas_necesarias_mes) ? 'En equilibrio' : 'Por debajo'}
+                    {porcentajeEquilibrio === null ? 'Cargá tus costos fijos para verlo' : porcentajeEquilibrio >= 100 ? 'En equilibrio' : 'Por debajo'}
                   </p>
                 </div>
               </div>
