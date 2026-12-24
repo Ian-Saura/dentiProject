@@ -117,25 +117,22 @@ const AddPacienteModal: React.FC<AddPacienteModalProps> = ({
     
     // Validations with specific messages
     if (!formData.nombre || formData.nombre.trim() === '') {
-      toast.error('❌ El nombre es obligatorio');
+      toast.error('El nombre es obligatorio');
       return;
     }
     
     if (!formData.apellido || formData.apellido.trim() === '') {
-      toast.error('❌ El apellido es obligatorio');
+      toast.error('El apellido es obligatorio');
       return;
     }
     
     if (!formData.dni || formData.dni.trim() === '') {
-      toast.error('❌ El DNI es obligatorio', {
-        duration: 4000,
-        icon: '🆔'
-      });
+      toast.error('El DNI es obligatorio', { duration: 4000 });
       return;
     }
     
     if (formData.dni.length < 7) {
-      toast.error('❌ El DNI debe tener al menos 7 caracteres', {
+      toast.error('El DNI debe tener al menos 7 caracteres', {
         duration: 4000
       });
       return;
@@ -234,7 +231,7 @@ const AddPacienteModal: React.FC<AddPacienteModalProps> = ({
                   type="text"
                   value={formData.nombre}
                   onChange={(e) => setFormData({ ...formData, nombre: e.target.value })}
-                  className="w-full px-3 py-2 sm:px-4 sm:py-3 text-sm sm:text-base border-2 border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-dental-500 focus:border-transparent"
+                  className="w-full px-3 py-2 sm:px-4 sm:py-3 text-sm sm:text-base border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-dental-500 focus:border-transparent"
                   placeholder="Juan"
                   required
                 />
@@ -248,7 +245,7 @@ const AddPacienteModal: React.FC<AddPacienteModalProps> = ({
                   type="text"
                   value={formData.apellido}
                   onChange={(e) => setFormData({ ...formData, apellido: e.target.value })}
-                  className="w-full px-3 py-2 sm:px-4 sm:py-3 text-sm sm:text-base border-2 border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-dental-500 focus:border-transparent"
+                  className="w-full px-3 py-2 sm:px-4 sm:py-3 text-sm sm:text-base border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-dental-500 focus:border-transparent"
                   placeholder="Pérez"
                   required
                 />
@@ -261,10 +258,10 @@ const AddPacienteModal: React.FC<AddPacienteModalProps> = ({
                 <CreditCard className="w-4 h-4" />
                 DNI * 
                 {formData.dni?.startsWith('CSV-') && (
-                  <span className="text-xs text-amber-600 font-medium">⚠️ DNI temporal - actualízalo</span>
+                  <span className="text-xs text-amber-600 font-medium">DNI temporal - actualízalo</span>
                 )}
                 {editingPatientId && (
-                  <span className="text-xs text-blue-600">✏️ editable</span>
+                  <span className="text-xs text-blue-600">editable</span>
                 )}
               </label>
               <input
@@ -290,12 +287,12 @@ const AddPacienteModal: React.FC<AddPacienteModalProps> = ({
               />
               {touched.dni && !formData.dni && (
                 <p className="text-xs text-red-600 mt-1 font-medium">
-                  ⚠️ El DNI es obligatorio
+                  El DNI es obligatorio
                 </p>
               )}
               {touched.dni && formData.dni && formData.dni.length < 7 && (
                 <p className="text-xs text-red-600 mt-1 font-medium">
-                  ⚠️ El DNI debe tener al menos 7 caracteres
+                  El DNI debe tener al menos 7 caracteres
                 </p>
               )}
               <p className="text-xs text-gray-500 mt-1">
@@ -314,7 +311,7 @@ const AddPacienteModal: React.FC<AddPacienteModalProps> = ({
                   type="email"
                   value={formData.email}
                   onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                  className="w-full px-3 py-2 sm:px-4 sm:py-3 text-sm sm:text-base border-2 border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-dental-500 focus:border-transparent"
+                  className="w-full px-3 py-2 sm:px-4 sm:py-3 text-sm sm:text-base border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-dental-500 focus:border-transparent"
                   placeholder="juan@email.com"
                 />
               </div>
@@ -328,7 +325,7 @@ const AddPacienteModal: React.FC<AddPacienteModalProps> = ({
                   type="tel"
                   value={formData.telefono}
                   onChange={(e) => setFormData({ ...formData, telefono: e.target.value })}
-                  className="w-full px-3 py-2 sm:px-4 sm:py-3 text-sm sm:text-base border-2 border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-dental-500 focus:border-transparent"
+                  className="w-full px-3 py-2 sm:px-4 sm:py-3 text-sm sm:text-base border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-dental-500 focus:border-transparent"
                   placeholder="+54 9 11 1234-5678"
                 />
               </div>
@@ -348,7 +345,7 @@ const AddPacienteModal: React.FC<AddPacienteModalProps> = ({
                   min="1900-01-01"
                   max={new Date().toISOString().split('T')[0]}
                   lang="es-AR"
-                  className="w-full px-3 py-2 sm:px-4 sm:py-3 text-sm sm:text-base border-2 border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-dental-500 focus:border-transparent"
+                  className="w-full px-3 py-2 sm:px-4 sm:py-3 text-sm sm:text-base border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-dental-500 focus:border-transparent"
                 />
                 <p className="text-xs text-gray-500 mt-1">Formato: dd/mm/aaaa</p>
               </div>
@@ -362,27 +359,27 @@ const AddPacienteModal: React.FC<AddPacienteModalProps> = ({
                   type="text"
                   value={formData.obra_social}
                   onChange={(e) => setFormData({ ...formData, obra_social: e.target.value })}
-                  className="w-full px-3 py-2 sm:px-4 sm:py-3 text-sm sm:text-base border-2 border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-dental-500 focus:border-transparent"
+                  className="w-full px-3 py-2 sm:px-4 sm:py-3 text-sm sm:text-base border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-dental-500 focus:border-transparent"
                   placeholder="OSDE, Swiss Medical, etc."
                 />
               </div>
             </div>
 
             {/* Información Médica */}
-            <div className="bg-red-50 border-2 border-red-200 rounded-xl p-3 sm:p-4">
+            <div className="bg-red-50 border border-red-200 rounded-xl p-3 sm:p-4">
               <h3 className="text-sm font-bold text-red-800 mb-3 flex items-center gap-2">
-                🏥 Información Médica <span className="text-xs font-normal text-red-600">(opcional pero importante)</span>
+                Información Médica <span className="text-xs font-normal text-red-600">(opcional pero importante)</span>
               </h3>
               
               <div className="space-y-3">
                 <div>
                   <label className="block text-sm font-medium text-red-700 mb-1">
-                    🚨 Alergias
+                    Alergias
                   </label>
                   <textarea
                     value={formData.alergias}
                     onChange={(e) => setFormData({ ...formData, alergias: e.target.value })}
-                    className="w-full px-3 py-2 text-sm border-2 border-red-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-red-500 focus:border-transparent resize-none"
+                    className="w-full px-3 py-2 text-sm border border-red-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-red-500 focus:border-transparent resize-none"
                     placeholder="Ej: Penicilina, látex, anestesia local..."
                     rows={2}
                   />
@@ -390,12 +387,12 @@ const AddPacienteModal: React.FC<AddPacienteModalProps> = ({
                 
                 <div>
                   <label className="block text-sm font-medium text-red-700 mb-1">
-                    💊 Medicamentos Actuales
+                    Medicamentos Actuales
                   </label>
                   <textarea
                     value={formData.medicamentos_actuales}
                     onChange={(e) => setFormData({ ...formData, medicamentos_actuales: e.target.value })}
-                    className="w-full px-3 py-2 text-sm border-2 border-red-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-red-500 focus:border-transparent resize-none"
+                    className="w-full px-3 py-2 text-sm border border-red-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-red-500 focus:border-transparent resize-none"
                     placeholder="Ej: Aspirina 100mg diaria, Enalapril 10mg..."
                     rows={2}
                   />
@@ -403,12 +400,12 @@ const AddPacienteModal: React.FC<AddPacienteModalProps> = ({
                 
                 <div>
                   <label className="block text-sm font-medium text-red-700 mb-1">
-                    📋 Observaciones Médicas
+                    Observaciones Médicas
                   </label>
                   <textarea
                     value={formData.observaciones_medicas}
                     onChange={(e) => setFormData({ ...formData, observaciones_medicas: e.target.value })}
-                    className="w-full px-3 py-2 text-sm border-2 border-red-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-red-500 focus:border-transparent resize-none"
+                    className="w-full px-3 py-2 text-sm border border-red-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-red-500 focus:border-transparent resize-none"
                     placeholder="Ej: Hipertensión controlada, antecedentes de..."
                     rows={2}
                   />
@@ -417,12 +414,12 @@ const AddPacienteModal: React.FC<AddPacienteModalProps> = ({
             </div>
 
             {/* Info box */}
-            <div className="bg-blue-50 border-2 border-blue-200 rounded-xl p-3 sm:p-4">
+            <div className="bg-blue-50 border border-blue-200 rounded-xl p-3 sm:p-4">
               <p className="text-xs sm:text-sm text-blue-800 mb-1 sm:mb-2">
-                <strong>💡 Campos obligatorios:</strong> Solo Nombre, Apellido y DNI son requeridos.
+                <strong>Campos obligatorios:</strong> Solo Nombre, Apellido y DNI son requeridos.
               </p>
               <p className="text-xs sm:text-sm text-blue-800">
-                <strong>🆔 DNI:</strong> Será usado como identificador único. Asegúrate de ingresarlo correctamente para evitar duplicados.
+                <strong>DNI:</strong> Será usado como identificador único. Asegúrate de ingresarlo correctamente para evitar duplicados.
               </p>
             </div>
 
@@ -431,7 +428,7 @@ const AddPacienteModal: React.FC<AddPacienteModalProps> = ({
               <button
                 type="button"
                 onClick={handleClose}
-                className="flex-1 px-4 py-2.5 sm:px-6 sm:py-3 text-sm sm:text-base border-2 border-gray-300 rounded-xl text-gray-700 font-medium hover:bg-gray-50 transition-colors"
+                className="flex-1 px-4 py-2.5 sm:px-6 sm:py-3 text-sm sm:text-base border border-gray-300 rounded-xl text-gray-700 font-medium hover:bg-gray-50 transition-colors"
               >
                 Cancelar
               </button>

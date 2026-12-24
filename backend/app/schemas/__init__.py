@@ -8,6 +8,16 @@ from .config_usuario import ConfigUsuarioCreate, ConfigUsuarioUpdate, ConfigUsua
 from .prestacion import PrestacionOut
 from .insumo import InsumoOut
 from .auth import Token
+from .presupuesto import (
+    PresupuestoCreate,
+    PresupuestoUpdate,
+    PresupuestoOut,
+    PresupuestoAceptar,
+    PresupuestoSugerencia,
+    PresupuestoItemCreate,
+    PresupuestoItemOut,
+)
+from .pago import PagoCreate, PagoOut, DeudaResumen, DeudaTratamiento, DeudaPaciente
 
 __all__ = [
     "PacienteCreate", "PacienteUpdate", "PacienteOut",
@@ -19,4 +29,8 @@ __all__ = [
     "ConfigUsuarioCreate", "ConfigUsuarioUpdate", "ConfigUsuarioOut",
     "PrestacionOut", "InsumoOut",
     "Token",
+    "PresupuestoCreate", "PresupuestoUpdate", "PresupuestoOut",
+    "PresupuestoAceptar", "PresupuestoSugerencia",
+    "PresupuestoItemCreate", "PresupuestoItemOut",
+    "PagoCreate", "PagoOut", "DeudaResumen", "DeudaTratamiento", "DeudaPaciente",
 ]

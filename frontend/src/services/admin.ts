@@ -17,6 +17,7 @@ export interface UserWithRole {
   necesita_verificacion: boolean;
   activo: boolean;
   fecha_registro: string;
+  ultimo_acceso: string | null;
   role_name: string | null;
   role_display_name: string | null;
 }
@@ -77,8 +78,12 @@ export const adminService = {
     return response.data;
   },
 
-  async verifyPayment(userId: number) {
-    const response = await api.post(`/admin/users/${userId}/verify-payment`);
+  /** Registra el pago: genera el comprobante y, salvo que se indique lo contrario, lo envía por correo. */
+  async verifyPayment(
+    userId: number,
+    pago: { moneda?: 'ARS' | 'USD'; monto?: number; medio_pago?: string; enviar_recibo?: boolean } = {}
+  ) {
+    const response = await api.post(`/admin/users/${userId}/verify-payment`, pago);
     return response.data;
   },
 

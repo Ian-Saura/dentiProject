@@ -128,7 +128,7 @@ const QuickAppointmentModal: React.FC<QuickAppointmentModalProps> = ({
           {/* Body */}
           <form onSubmit={handleSubmit} className="p-6 space-y-5">
             {/* Patient Info */}
-            <div className="bg-blue-50 border-2 border-blue-200 rounded-xl p-4">
+            <div className="bg-blue-50 border border-blue-200 rounded-xl p-4">
               <div className="flex items-center gap-2 text-blue-800">
                 <User className="w-5 h-5" />
                 <div>
@@ -149,7 +149,7 @@ const QuickAppointmentModal: React.FC<QuickAppointmentModalProps> = ({
                 value={formData.fecha}
                 onChange={(e) => setFormData({ ...formData, fecha: e.target.value })}
                 min={today}
-                className="w-full px-4 py-3 text-base border-2 border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                className="w-full px-4 py-3 text-base border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                 required
               />
             </div>
@@ -164,7 +164,7 @@ const QuickAppointmentModal: React.FC<QuickAppointmentModalProps> = ({
                 <select
                   value={formData.hora}
                   onChange={(e) => setFormData({ ...formData, hora: e.target.value })}
-                  className="w-full px-4 py-3 text-base border-2 border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                  className="w-full px-4 py-3 text-base border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                   required
                 >
                   <option value="">Seleccionar</option>
@@ -181,7 +181,7 @@ const QuickAppointmentModal: React.FC<QuickAppointmentModalProps> = ({
                 <select
                   value={formData.duracion}
                   onChange={(e) => setFormData({ ...formData, duracion: e.target.value })}
-                  className="w-full px-4 py-3 text-base border-2 border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                  className="w-full px-4 py-3 text-base border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                 >
                   <option value="15">15 min</option>
                   <option value="30">30 min</option>
@@ -201,16 +201,16 @@ const QuickAppointmentModal: React.FC<QuickAppointmentModalProps> = ({
               <textarea
                 value={formData.notas}
                 onChange={(e) => setFormData({ ...formData, notas: e.target.value })}
-                className="w-full px-4 py-3 text-base border-2 border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent resize-none"
+                className="w-full px-4 py-3 text-base border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent resize-none"
                 placeholder="Motivo de la consulta, observaciones..."
                 rows={3}
               />
             </div>
 
             {/* Info Box */}
-            <div className="bg-amber-50 border-2 border-amber-200 rounded-xl p-4">
+            <div className="bg-amber-50 border border-amber-200 rounded-xl p-4">
               <p className="text-sm text-amber-800">
-                <strong>💡 Turno rápido:</strong> Podrás agregar las prestaciones y detalles después desde la gestión de consultas.
+                <strong>Turno rápido:</strong> Podrás agregar las prestaciones y detalles después desde la gestión de consultas.
               </p>
             </div>
 
@@ -219,7 +219,7 @@ const QuickAppointmentModal: React.FC<QuickAppointmentModalProps> = ({
               <button
                 type="button"
                 onClick={handleClose}
-                className="flex-1 px-6 py-3 text-base border-2 border-gray-300 rounded-xl text-gray-700 font-medium hover:bg-gray-50 transition-colors"
+                className="flex-1 px-6 py-3 text-base border border-gray-300 rounded-xl text-gray-700 font-medium hover:bg-gray-50 transition-colors"
               >
                 Cancelar
               </button>

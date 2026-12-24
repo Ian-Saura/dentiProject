@@ -38,7 +38,7 @@ const UpgradeBanner: React.FC<UpgradeBannerProps> = ({ diasRestantes, onUpgrade 
         </div>
         <button
           onClick={onUpgrade}
-          className="bg-white text-purple-600 px-6 py-3 rounded-full font-bold hover:bg-opacity-90 transition-all transform hover:scale-105 flex items-center gap-2 shadow-lg"
+          className="bg-white text-purple-600 px-6 py-3 rounded-full font-bold hover:bg-opacity-90 transition-all transform hover:scale-[1.02] flex items-center gap-2 shadow-lg"
         >
           <Crown className="h-5 w-5" />
           Actualizar a Premium

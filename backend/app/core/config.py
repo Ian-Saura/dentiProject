@@ -60,9 +60,31 @@ class Settings(BaseSettings):
         alias="TWILIO_SMS_FROM"
     )
 
+    # Email (SMTP). Si SMTP_HOST está vacío no se envía nada: solo se registra en el log.
+    smtp_host: str = Field(default="", alias="SMTP_HOST")
+    smtp_port: int = Field(default=587, alias="SMTP_PORT")
+    smtp_user: str = Field(default="", alias="SMTP_USER")
+    smtp_password: str = Field(default="", alias="SMTP_PASSWORD")
+    smtp_use_tls: bool = Field(default=True, alias="SMTP_USE_TLS")
+    email_from: str = Field(default="Manny <info@manny.com.ar>", alias="EMAIL_FROM")
+    email_reply_to: str = Field(default="soporte@manny.com.ar", alias="EMAIL_REPLY_TO")
+    # Opcional (desarrollo): carpeta donde se guarda una copia .eml de cada correo.
+    email_outbox_dir: str = Field(default="", alias="EMAIL_OUTBOX_DIR")
+
+    # URL pública del frontend, para los links de los correos.
+    frontend_url: str = Field(default="https://www.manny.com.ar", alias="FRONTEND_URL")
+
+    # Suscripción: importes por defecto del comprobante de pago.
+    plan_premium_precio_ars: float = Field(default=39999, alias="PLAN_PREMIUM_PRECIO_ARS")
+    plan_premium_precio_usd: float = Field(default=30, alias="PLAN_PREMIUM_PRECIO_USD")
+    # Datos del emisor que se imprimen en el comprobante (opcionales).
+    empresa_razon_social: str = Field(default="", alias="EMPRESA_RAZON_SOCIAL")
+    empresa_cuit: str = Field(default="", alias="EMPRESA_CUIT")
+
     class Config:
         env_file = ".env"
         case_sensitive = False
+        extra = "ignore"
 
     def cors_origin_list(self) -> list[str]:
         if not self.cors_origins:

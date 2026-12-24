@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
+import { TratamientoPrevio } from '@/types';
 
 interface Treatment {
   id: number;
@@ -16,6 +17,7 @@ interface OdontogramaProps {
   treatedTeeth?: number[]; // Dientes con tratamientos (verde)
   selectedTeeth?: number[]; // Dientes seleccionados (azul)
   consultations?: any[]; // Consultas completas para mostrar historial
+  preexistingTreatments?: TratamientoPrevio[]; // Lo que el paciente ya traía al llegar (rojo)
   onToothClick?: (toothNumber: number) => void;
   selectable?: boolean;
   showTooltip?: boolean;
@@ -26,6 +28,7 @@ const Odontograma: React.FC<OdontogramaProps> = ({
   treatedTeeth = [],
   selectedTeeth = [],
   consultations = [],
+  preexistingTreatments = [],
   onToothClick,
   selectable = false,
   showTooltip = true
@@ -40,6 +43,9 @@ const Odontograma: React.FC<OdontogramaProps> = ({
       .filter(c => c.dientes_tratados?.includes(toothNumber))
       .sort((a, b) => new Date(b.fecha_consulta).getTime() - new Date(a.fecha_consulta).getTime());
   };
+
+  const getToothPreexisting = (toothNumber: number) =>
+    preexistingTreatments.filter(t => t.diente === toothNumber);
 
   const handleToothHover = (toothNumber: number, event: React.MouseEvent<HTMLDivElement>) => {
     const rect = event.currentTarget.getBoundingClientRect();
@@ -62,9 +68,10 @@ const Odontograma: React.FC<OdontogramaProps> = ({
     const isHighlighted = highlightedTeeth.includes(number);
     const isTreated = treatedTeeth.includes(number);
     const isSelected = selectedTeeth.includes(number);
+    const isPreexisting = preexistingTreatments.some(t => t.diente === number);
     
     // Determinar color según estado
-    let colorClass = 'bg-gradient-to-b from-white to-gray-100 border-2 border-gray-300';
+    let colorClass = 'bg-gradient-to-b from-white to-gray-100 border border-gray-300';
     let textClass = 'text-gray-600';
     let shadowClass = '';
     
@@ -72,6 +79,10 @@ const Odontograma: React.FC<OdontogramaProps> = ({
       colorClass = 'bg-gradient-to-b from-blue-400 to-blue-600 border-2 border-blue-700';
       textClass = 'text-white';
       shadowClass = 'shadow-lg shadow-blue-500/50';
+    } else if (isPreexisting) {
+      colorClass = 'bg-gradient-to-b from-red-400 to-red-600 border-2 border-red-700';
+      textClass = 'text-white';
+      shadowClass = 'shadow-lg shadow-red-500/50';
     } else if (isTreated) {
       colorClass = 'bg-gradient-to-b from-green-400 to-green-600 border-2 border-green-700';
       textClass = 'text-white';
@@ -103,6 +114,12 @@ const Odontograma: React.FC<OdontogramaProps> = ({
             {number}
           </span>
         </motion.div>
+        {isPreexisting && isTreated && !isSelected && (
+          <span
+            className="absolute -top-1 -right-1 w-3 h-3 rounded-full bg-green-500 border-2 border-white"
+            title="También tratado en el consultorio"
+          />
+        )}
       </motion.div>
     );
   };
@@ -114,8 +131,10 @@ const Odontograma: React.FC<OdontogramaProps> = ({
         <div className="text-center mb-2">
           <span className="text-xs font-semibold text-gray-500 uppercase tracking-wide">Superior</span>
         </div>
-        <div className="flex justify-center gap-0.5 sm:gap-1 px-2 sm:px-4 overflow-x-auto">
-          {teethTop.map(tooth => renderTooth(tooth, true))}
+        <div className="overflow-x-auto px-2 sm:px-4">
+          <div className="flex w-max mx-auto gap-0.5 sm:gap-1">
+            {teethTop.map(tooth => renderTooth(tooth, true))}
+          </div>
         </div>
       </div>
 
@@ -133,8 +152,10 @@ const Odontograma: React.FC<OdontogramaProps> = ({
 
       {/* Inferior */}
       <div>
-        <div className="flex justify-center gap-0.5 sm:gap-1 px-2 sm:px-4 overflow-x-auto">
-          {teethBottom.map(tooth => renderTooth(tooth, false))}
+        <div className="overflow-x-auto px-2 sm:px-4">
+          <div className="flex w-max mx-auto gap-0.5 sm:gap-1">
+            {teethBottom.map(tooth => renderTooth(tooth, false))}
+          </div>
         </div>
         <div className="text-center mt-2">
           <span className="text-xs font-semibold text-gray-500 uppercase tracking-wide">Inferior</span>
@@ -159,13 +180,31 @@ const Odontograma: React.FC<OdontogramaProps> = ({
         >
           <div className="bg-gray-900 text-white text-xs rounded-xl py-3 px-4 shadow-2xl min-w-[220px] max-w-[300px]">
             <div className="font-bold text-sm mb-2 border-b border-gray-700 pb-2">
-              🦷 Diente #{hoveredTooth}
+              Diente #{hoveredTooth}
             </div>
             
+            {(() => {
+              const preexisting = getToothPreexisting(hoveredTooth);
+              if (preexisting.length === 0) return null;
+              return (
+                <div className="space-y-1 mb-2">
+                  <div className="text-red-300 font-semibold text-[10px] uppercase">
+                    Ya tenía al llegar
+                  </div>
+                  {preexisting.map((t, i) => (
+                    <div key={i} className="border-l-2 border-red-500 pl-2 py-0.5 font-medium text-white">
+                      {t.descripcion}
+                    </div>
+                  ))}
+                </div>
+              );
+            })()}
+
             {(() => {
               const treatments = getToothTreatments(hoveredTooth);
               const isSelected = selectedTeeth.includes(hoveredTooth);
               const isTreated = treatedTeeth.includes(hoveredTooth);
+              const hasPreexisting = getToothPreexisting(hoveredTooth).length > 0;
               
               if (treatments.length > 0) {
                 return (
@@ -201,6 +240,8 @@ const Odontograma: React.FC<OdontogramaProps> = ({
                 return <div className="text-blue-300">⦿ Seleccionado para tratamiento</div>;
               } else if (isTreated) {
                 return <div className="text-green-300">✓ Con tratamientos</div>;
+              } else if (hasPreexisting) {
+                return null;
               } else {
                 return <div className="text-gray-400">Sin tratamientos registrados</div>;
               }

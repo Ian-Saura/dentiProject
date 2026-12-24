@@ -1,10 +1,10 @@
 from __future__ import annotations
 
-from typing import List
+from typing import List, Literal, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Body, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.db.session import get_db
 from app.deps.permissions import is_admin
@@ -51,6 +51,7 @@ class UserWithRole(BaseModel):
     necesita_verificacion: bool  # True si pasaron más de 30 días desde última verificación
     activo: bool
     fecha_registro: str
+    ultimo_acceso: str | None
     role_name: str | None
     role_display_name: str | None
     
@@ -127,6 +128,7 @@ async def list_all_users(
             necesita_verificacion=necesita_verificacion,
             activo=user.activo,
             fecha_registro=user.fecha_registro.isoformat(),
+            ultimo_acceso=user.ultimo_acceso.isoformat() + "Z" if user.ultimo_acceso else None,
             role_name=user.role.name.value if user.role else None,
             role_display_name=user.role.display_name if user.role else None,
         ))
@@ -436,17 +438,30 @@ def get_user_plan_status(
         raise HTTPException(status_code=404, detail="User not found")
     
     return PlanService.get_plan_status(user)
+class VerifyPaymentRequest(BaseModel):
+    """Datos del pago verificado. Todo es opcional: sin datos se usa el precio del plan en ARS."""
+    monto: Optional[float] = Field(default=None, gt=0)
+    moneda: Literal["ARS", "USD"] = "ARS"
+    medio_pago: Optional[str] = Field(default=None, max_length=60)
+    enviar_recibo: bool = True
+
+
 @router.post("/users/{user_id}/verify-payment")
 def verify_user_payment(
     user_id: int,
+    payment: Optional[VerifyPaymentRequest] = Body(default=None),
     current_user: Usuario = Depends(is_admin),
     db: Session = Depends(get_db)
 ):
     """
     Marcar el pago de un usuario como verificado (solo admin)
-    Esto resetea el contador de 30 días para la próxima verificación
+    Esto resetea el contador de 30 días para la próxima verificación,
+    genera el comprobante de pago y se lo envía al usuario por correo.
     """
     from datetime import date
+    from app.services.recibos import RecibosService
+
+    payment = payment or VerifyPaymentRequest()
     
     user = db.query(Usuario).filter(Usuario.id == user_id).first()
     if not user:
@@ -456,6 +471,18 @@ def verify_user_payment(
     user.pago_verificado = True
     user.ultima_verificacion_pago = date.today()
     db.commit()
+
+    # Comprobante de pago: se guarda siempre y se envía por correo en PDF
+    recibo = RecibosService.crear(
+        db,
+        user,
+        monto=payment.monto,
+        moneda=payment.moneda,
+        medio_pago=payment.medio_pago,
+    )
+    recibo_enviado = False
+    if payment.enviar_recibo:
+        recibo_enviado = RecibosService.enviar_por_correo(db, recibo, user)
     
     # Log de auditoría (usando actualizar temporalmente hasta que se agregue verificar_pago al enum)
     AuditoriaService.log_action(
@@ -465,7 +492,11 @@ def verify_user_payment(
         entidad_tipo="usuario",
         entidad_id=user_id,
         descripcion=f"Pago verificado para {user.username}",
-        metadata={"fecha_verificacion": date.today().isoformat()},
+        metadata={
+            "fecha_verificacion": date.today().isoformat(),
+            "recibo": recibo.numero,
+            "recibo_enviado": recibo_enviado,
+        },
         exitoso=True
     )
     
@@ -477,7 +508,14 @@ def verify_user_payment(
             "username": user.username,
             "ultima_verificacion_pago": user.ultima_verificacion_pago.isoformat(),
             "pago_verificado": user.pago_verificado
-        }
+        },
+        "recibo": {
+            "id": recibo.id,
+            "numero": recibo.numero,
+            "monto": float(recibo.monto),
+            "moneda": recibo.moneda,
+            "enviado": recibo_enviado,
+        },
     }
 
 

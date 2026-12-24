@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, status, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Response, status, Request
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.orm import Session
 from sqlalchemy.exc import IntegrityError
@@ -29,6 +29,7 @@ from app.services.user_service import UserService
 from app.services.google_auth import GoogleAuthService
 from app.services.auditoria import AuditoriaService
 from app.services.password_reset import PasswordResetService
+from app.services import correos
 from loguru import logger
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -64,7 +65,7 @@ async def login(
         )
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Incorrect username or password",
+            detail="El email o la contraseña no son correctos.",
             headers={"WWW-Authenticate": "Bearer"},
         )
 
@@ -82,7 +83,7 @@ async def login(
         )
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Incorrect username or password",
+            detail="El email o la contraseña no son correctos.",
             headers={"WWW-Authenticate": "Bearer"},
         )
 
@@ -118,21 +119,22 @@ async def login(
 async def register(
     request: Request,
     user_data: UserRegister,
+    background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
 ):
     """Registrar nuevo usuario"""
     # Verificar que no exista el username
-    if UserService.get_by_username(db, user_data.username):
+    if user_data.username and UserService.get_by_username(db, user_data.username):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Username already registered"
+            detail="Ese nombre de usuario ya está en uso."
         )
     
     # Verificar que no exista el email
     if UserService.get_by_email(db, user_data.email):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Email already registered"
+            detail="Ya hay una cuenta con ese email. Probá iniciar sesión."
         )
     
     try:
@@ -149,6 +151,15 @@ async def register(
             ip_address=request.client.host if request.client else None,
             metadata={"email": user.email, "especialidad": user.especialidad},
             exitoso=True
+        )
+
+        # Correo de bienvenida (en segundo plano: no demora ni rompe el registro)
+        background_tasks.add_task(
+            correos.enviar_bienvenida,
+            nombre=user.nombre,
+            email=user.email,
+            username=user.username,
+            fecha_fin_prueba=user.fecha_vencimiento,
         )
         
         # Crear token
@@ -169,7 +180,7 @@ async def register(
         db.rollback()
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="User registration failed. Username or email might already exist."
+            detail="No pudimos crear la cuenta: ya hay una con ese email."
         )
 
 
@@ -188,6 +199,7 @@ async def google_login():
 async def google_auth(
     request: Request,
     auth_request: GoogleAuthRequest,
+    background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
 ):
     """Autenticación con Google (token exchange)"""
@@ -222,6 +234,16 @@ async def google_auth(
         metadata={"provider": "google", "is_new_user": is_new},
         exitoso=True
     )
+
+    if is_new:
+        background_tasks.add_task(
+            correos.enviar_bienvenida,
+            nombre=user.nombre,
+            email=user.email,
+            username=user.username,
+            fecha_fin_prueba=user.fecha_vencimiento,
+            con_google=True,
+        )
     
     # Crear token
     access_token = create_access_token(subject=user.username)
@@ -318,6 +340,7 @@ async def change_password(
 @router.post("/forgot-password")
 async def forgot_password(
     request_data: ForgotPasswordRequest,
+    background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
 ):
     """
@@ -327,8 +350,14 @@ async def forgot_password(
     reset_code = PasswordResetService.create_reset_token(db, request_data.email)
     
     if reset_code:
-        # TODO: Send the code via email (e.g. SendGrid, SES, etc.)
-        logger.info(f"Password reset code generated for {request_data.email}")
+        user = UserService.get_by_email(db, request_data.email)
+        background_tasks.add_task(
+            correos.enviar_codigo_reset,
+            nombre=user.nombre if user else "",
+            email=request_data.email,
+            codigo=reset_code,
+        )
+        logger.info("Password reset code generated")
     
     return {
         "message": "Si el email existe, recibirás un código de verificación"
@@ -415,6 +444,50 @@ def get_my_plan_status(
     """
     from app.services.plan_service import PlanService
     return PlanService.get_plan_status(current_user)
+
+
+@router.get("/me/recibos")
+def get_my_recibos(
+    current_user: Usuario = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Comprobantes de pago de la suscripción del usuario actual"""
+    from app.services.recibos import RecibosService
+
+    return [
+        {
+            "id": recibo.id,
+            "numero": recibo.numero,
+            "fecha": recibo.fecha.isoformat(),
+            "concepto": recibo.concepto,
+            "periodo_desde": recibo.periodo_desde.isoformat(),
+            "periodo_hasta": recibo.periodo_hasta.isoformat(),
+            "monto": float(recibo.monto),
+            "moneda": recibo.moneda,
+            "medio_pago": recibo.medio_pago,
+        }
+        for recibo in RecibosService.listar(db, current_user.id)
+    ]
+
+
+@router.get("/me/recibos/{recibo_id}/pdf")
+def download_my_recibo(
+    recibo_id: int,
+    current_user: Usuario = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Descargar un comprobante de pago en PDF"""
+    from app.services.recibos import RecibosService
+
+    recibo = RecibosService.obtener(db, recibo_id, current_user.id)
+    if not recibo:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Comprobante no encontrado")
+
+    return Response(
+        content=RecibosService.pdf(recibo, current_user),
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="Comprobante-Manny-{recibo.numero}.pdf"'},
+    )
 
 
 

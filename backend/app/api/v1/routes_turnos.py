@@ -489,15 +489,15 @@ def get_link_info(
     """Obtiene información del link de reserva (sin autenticación)"""
     link = link_turnos_repo.get_link_by_token(db, token)
     if not link:
-        raise HTTPException(status_code=404, detail="Link no encontrado")
+        raise HTTPException(status_code=404, detail="Este enlace no existe.")
     
     if not link.activo:
-        raise HTTPException(status_code=400, detail="Este link ha sido desactivado")
+        raise HTTPException(status_code=400, detail="Este enlace fue desactivado.")
     
     # Verificar expiración si está configurada
     from datetime import datetime
     if link.fecha_expiracion and datetime.now() > link.fecha_expiracion:
-        raise HTTPException(status_code=400, detail="Este link ha expirado")
+        raise HTTPException(status_code=400, detail="Este enlace venció.")
     
     # Construir nombre profesional
     nombre_completo = f"{link.usuario.nombre} {link.usuario.apellido}".strip() if hasattr(link.usuario, 'nombre') and hasattr(link.usuario, 'apellido') else "Profesional"
@@ -524,15 +524,15 @@ def get_disponibilidad_por_token(
     # Buscar el link por token
     link = link_turnos_repo.get_link_by_token(db, token)
     if not link:
-        raise HTTPException(status_code=404, detail="Link no encontrado")
+        raise HTTPException(status_code=404, detail="Este enlace no existe.")
     
     if not link.activo:
-        raise HTTPException(status_code=400, detail="Este link ha sido desactivado")
+        raise HTTPException(status_code=400, detail="Este enlace fue desactivado.")
     
     # Verificar expiración
     from datetime import datetime
     if link.fecha_expiracion and datetime.now() > link.fecha_expiracion:
-        raise HTTPException(status_code=400, detail="Este link ha expirado")
+        raise HTTPException(status_code=400, detail="Este enlace venció.")
     
     # Obtener slots disponibles con la duración pre-configurada del link
     return TurnosService.obtener_slots_disponibles(
@@ -554,15 +554,15 @@ def reservar_turno_con_token(
     # Buscar el link por token
     link = link_turnos_repo.get_link_by_token(db, token)
     if not link:
-        raise HTTPException(status_code=404, detail="Link no encontrado")
+        raise HTTPException(status_code=404, detail="Este enlace no existe.")
     
     if not link.activo:
-        raise HTTPException(status_code=400, detail="Este link ha sido desactivado")
+        raise HTTPException(status_code=400, detail="Este enlace fue desactivado.")
     
     # Verificar expiración
     from datetime import datetime
     if link.fecha_expiracion and datetime.now() > link.fecha_expiracion:
-        raise HTTPException(status_code=400, detail="Este link ha expirado")
+        raise HTTPException(status_code=400, detail="Este enlace venció.")
     
     # Forzar la duración del link (no permitir que el cliente la cambie)
     turno.duracion_minutos = link.duracion_minutos

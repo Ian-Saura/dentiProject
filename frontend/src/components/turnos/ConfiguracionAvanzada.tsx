@@ -107,7 +107,7 @@ export default function ConfiguracionAvanzada({
 
       if (!response.ok) throw new Error('Error al guardar configuración');
 
-      toast.success('✅ Configuración guardada exitosamente');
+      toast.success('Configuración guardada exitosamente');
       onSave();
       onClose();
     } catch (error) {
@@ -191,7 +191,7 @@ export default function ConfiguracionAvanzada({
             <div className="space-y-6">
               <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
                 <p className="text-sm text-blue-800">
-                  <strong>💡 Rango General:</strong> Define el horario base que se mostrará en el
+                  <strong>Rango General:</strong> Define el horario base que se mostrará en el
                   calendario. Puedes personalizar horarios específicos por día en la pestaña "Por
                   Día".
                 </p>
@@ -200,26 +200,26 @@ export default function ConfiguracionAvanzada({
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-2">
-                    🌅 Hora de Inicio
+                    Hora de Inicio
                   </label>
                   <input
                     type="time"
                     value={horaInicioDia}
                     onChange={(e) => setHoraInicioDia(e.target.value)}
-                    className="w-full px-4 py-3 border-2 border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-transparent text-lg"
+                    className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-transparent text-lg"
                     required
                   />
                 </div>
 
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-2">
-                    🌆 Hora de Fin
+                    Hora de Fin
                   </label>
                   <input
                     type="time"
                     value={horaFinDia}
                     onChange={(e) => setHoraFinDia(e.target.value)}
-                    className="w-full px-4 py-3 border-2 border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-transparent text-lg"
+                    className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-transparent text-lg"
                     required
                   />
                 </div>
@@ -240,13 +240,13 @@ export default function ConfiguracionAvanzada({
             <div className="space-y-4">
               <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
                 <p className="text-sm text-blue-800">
-                  <strong>💡 Horarios por Día:</strong> Define horarios específicos para cada día
+                  <strong>Horarios por Día:</strong> Define horarios específicos para cada día
                   de la semana. Puedes agregar múltiples bloques horarios (ej: mañana y tarde).
                 </p>
               </div>
 
               {DIAS_SEMANA.map((dia) => (
-                <div key={dia.id} className="border-2 border-gray-200 rounded-lg p-4 hover:border-purple-300 transition-colors">
+                <div key={dia.id} className="border border-gray-200 rounded-lg p-4 hover:border-purple-300 transition-colors">
                   <div className="flex items-center justify-between mb-3">
                     <h3 className="font-semibold text-gray-900">{dia.nombre}</h3>
                     <button
@@ -305,7 +305,7 @@ export default function ConfiguracionAvanzada({
             <div className="space-y-6">
               <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
                 <p className="text-sm text-blue-800">
-                  <strong>💡 Días Bloqueados:</strong> Agrega fechas específicas donde no habrá
+                  <strong>Días Bloqueados:</strong> Agrega fechas específicas donde no habrá
                   atención (feriados, vacaciones, etc.)
                 </p>
               </div>
@@ -315,7 +315,7 @@ export default function ConfiguracionAvanzada({
                   type="date"
                   value={nuevoDiaBloqueado}
                   onChange={(e) => setNuevoDiaBloqueado(e.target.value)}
-                  className="flex-1 px-4 py-3 border-2 border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500"
+                  className="flex-1 px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500"
                   min={new Date().toISOString().split('T')[0]}
                 />
                 <button
@@ -369,7 +369,7 @@ export default function ConfiguracionAvanzada({
             <button
               type="button"
               onClick={onClose}
-              className="flex-1 px-6 py-3 border-2 border-gray-300 text-gray-700 rounded-lg font-medium hover:bg-gray-100 transition-colors"
+              className="flex-1 px-6 py-3 border border-gray-300 text-gray-700 rounded-lg font-medium hover:bg-gray-100 transition-colors"
               disabled={loading}
             >
               Cancelar

@@ -50,8 +50,8 @@ const ImportPage: React.FC = () => {
           toast.error(result.error);
         } else {
           const msg = result.migrados > 0 
-            ? `✅ Importación exitosa: ${result.migrados} consultas migradas` 
-            : '⚠️ No se importaron nuevas consultas';
+            ? `Importación exitosa: ${result.migrados} consultas migradas` 
+            : 'No se importaron nuevas consultas';
           toast.success(msg);
           // Invalidate ALL queries to refresh dashboard data
           queryClient.invalidateQueries('consultas');
@@ -81,8 +81,8 @@ const ImportPage: React.FC = () => {
     // Check file extension
     const fileName = file.name.toLowerCase();
     if (fileName.endsWith('.xlsx') || fileName.endsWith('.xls')) {
-      toast.error('❌ Archivo Excel detectado. Por favor convierte tu archivo a CSV primero.');
-      toast('💡 En Excel: Archivo → Guardar como → CSV (delimitado por comas)', { duration: 5000 });
+      toast.error('Archivo Excel detectado. Por favor convierte tu archivo a CSV primero.');
+      toast('En Excel: Archivo → Guardar como → CSV (delimitado por comas)', { duration: 5000 });
       return;
     }
     
@@ -120,7 +120,7 @@ const ImportPage: React.FC = () => {
             );
             setCsvPreview(preview);
             
-            toast.success(`✅ Archivo cargado: ${headers.length} columnas detectadas`);
+            toast.success(`Archivo cargado: ${headers.length} columnas detectadas`);
           }
         } catch (error) {
           console.error('Error al leer CSV:', error);
@@ -213,7 +213,7 @@ const ImportPage: React.FC = () => {
                 initial={{ opacity: 0, x: -20 }}
                 animate={{ opacity: 1, x: 0 }}
                 transition={{ delay: 0.2 }}
-                className="text-3xl sm:text-4xl font-black flex items-center gap-2"
+                className="text-3xl sm:text-4xl font-bold flex items-center gap-2"
               >
                 <Sparkles className="h-8 w-8 animate-pulse" />
                 Importar Datos CSV
@@ -229,8 +229,8 @@ const ImportPage: React.FC = () => {
             </div>
           </div>
           <motion.button
-            whileHover={{ scale: 1.05 }}
-            whileTap={{ scale: 0.95 }}
+            whileHover={{ scale: 1.01 }}
+            whileTap={{ scale: 0.98 }}
             onClick={downloadTemplate}
             className="btn-premium flex items-center space-x-2 text-base"
           >
@@ -242,14 +242,14 @@ const ImportPage: React.FC = () => {
 
       {/* Premium Instructions */}
       <AnimatedCard delay={0.1}>
-        <div className="glass rounded-2xl shadow-soft p-8 bg-gradient-to-br from-blue-50 via-dental-50 to-purple-50 border-2 border-blue-200/50">
+        <div className="glass rounded-2xl shadow-soft p-8 bg-gradient-to-br from-blue-50 via-dental-50 to-purple-50 border border-blue-200/50">
           <div className="flex items-start gap-4 mb-6">
             <div className="bg-gradient-dental rounded-2xl p-4 shadow-lg">
               <Zap className="h-8 w-8 text-white" />
             </div>
             <div>
-              <h3 className="text-2xl font-black gradient-text mb-2">
-                🚀 ¡Importa tus consultas fácilmente!
+              <h3 className="text-2xl font-bold gradient-text mb-2">
+                ¡Importa tus consultas fácilmente!
               </h3>
               <p className="text-gray-600 text-lg">
                 Subimos tu archivo CSV y lo procesamos automáticamente. Sin complicaciones.
@@ -264,7 +264,7 @@ const ImportPage: React.FC = () => {
             className="bg-white/80 backdrop-blur-sm rounded-xl p-5 border border-blue-200/50 shadow-sm"
           >
             <div className="flex items-center gap-2 mb-4">
-              <span className="text-2xl">✅</span>
+              <CheckCircle className="h-5 w-5 text-green-600" />
               <h4 className="font-bold text-gray-900 text-lg">Formatos Aceptados</h4>
             </div>
             <ul className="space-y-3 text-gray-700">
@@ -297,7 +297,7 @@ const ImportPage: React.FC = () => {
             className="bg-white/80 backdrop-blur-sm rounded-xl p-5 border border-purple-200/50 shadow-sm"
           >
             <div className="flex items-center gap-2 mb-4">
-              <span className="text-2xl">✨</span>
+              <Sparkles className="h-5 w-5 text-blue-600" />
               <h4 className="font-bold text-gray-900 text-lg">Procesamiento Inteligente</h4>
             </div>
             <ul className="space-y-3 text-gray-700">
@@ -325,10 +325,10 @@ const ImportPage: React.FC = () => {
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.2 }}
-          className="mt-6 bg-gradient-to-r from-green-50 to-emerald-50 border-2 border-green-200/50 rounded-xl p-4"
+          className="mt-6 bg-gradient-to-r from-green-50 to-emerald-50 border border-green-200/50 rounded-xl p-4"
         >
           <div className="flex items-start gap-3">
-            <span className="text-2xl">👍</span>
+            <CheckCircle className="h-5 w-5 text-green-600 flex-shrink-0 mt-0.5" />
             <div>
               <p className="text-green-900 font-semibold text-base mb-1">
                 ¡No te preocupes por el formato!
@@ -491,7 +491,7 @@ const ImportPage: React.FC = () => {
           {/* Preview Toggle */}
           <div className="mt-4">
             <motion.button
-              whileHover={{ scale: 1.02 }}
+              whileHover={{ scale: 1.01 }}
               whileTap={{ scale: 0.98 }}
               onClick={() => setShowPreview(!showPreview)}
               className="btn-secondary"
@@ -508,7 +508,7 @@ const ImportPage: React.FC = () => {
         <AnimatedCard delay={0.4}>
         <div className="glass rounded-2xl shadow-soft p-6 border border-white/20">
           <div className="flex items-center gap-3 mb-6">
-            <span className="text-3xl">👀</span>
+            <FileText className="h-6 w-6 text-blue-600" />
             <h3 className="text-2xl font-bold gradient-text">Vista Previa del CSV</h3>
           </div>
           <div className="overflow-x-auto">
@@ -550,7 +550,7 @@ const ImportPage: React.FC = () => {
               <p>• Se normalizarán automáticamente nombres, tratamientos y montos</p>
               <p>• Los datos se validarán antes de la importación</p>
               <p>• Se mostrarán estadísticas detalladas del proceso</p>
-              <p className="text-blue-600 font-medium">💡 Los pacientes nuevos recibirán un DNI temporal (formato CSV-xxxxx) que puedes actualizar después</p>
+              <p className="text-blue-600 font-medium">Los pacientes nuevos recibirán un DNI temporal (formato CSV-xxxxx) que puedes actualizar después</p>
             </div>
             <button
               onClick={handleImport}
@@ -586,7 +586,7 @@ const ImportPage: React.FC = () => {
             )}
             <div>
               <h3 className={`text-lg font-semibold ${importResult.error ? 'text-red-900' : 'text-green-900'}`}>
-                {importResult.error ? '❌ Error en la Importación' : '✅ Importación Completada'}
+                {importResult.error ? 'Error en la Importación' : 'Importación Completada'}
               </h3>
               <p className={`${importResult.error ? 'text-red-700' : 'text-green-700'}`}>
                 {importResult.message || importResult.error}
@@ -597,48 +597,48 @@ const ImportPage: React.FC = () => {
           {!importResult.error && (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mt-6">
               <motion.div
-                whileHover={{ scale: 1.05, y: -5 }}
+                whileHover={{ y: -2 }}
                 className="relative overflow-hidden rounded-2xl p-6 bg-gradient-to-br from-emerald-500 via-green-600 to-teal-600 text-white shadow-xl"
               >
                 <div className="absolute top-0 right-0 w-24 h-24 bg-white/10 rounded-full -mr-8 -mt-8 blur-xl"></div>
                 <div className="relative z-10">
                   <div className="text-xs font-medium text-white/80 mb-1">Consultas Migradas</div>
-                  <div className="text-4xl font-black">{importResult.migrados}</div>
+                  <div className="text-4xl font-bold">{importResult.migrados}</div>
                 </div>
               </motion.div>
               
               {importResult.duplicados !== undefined && importResult.duplicados > 0 && (
                 <motion.div
-                  whileHover={{ scale: 1.05, y: -5 }}
+                  whileHover={{ y: -2 }}
                   className="relative overflow-hidden rounded-2xl p-6 bg-gradient-to-br from-purple-500 via-violet-600 to-fuchsia-600 text-white shadow-xl"
                 >
                   <div className="absolute top-0 right-0 w-24 h-24 bg-white/10 rounded-full -mr-8 -mt-8 blur-xl"></div>
                   <div className="relative z-10">
                     <div className="text-xs font-medium text-white/80 mb-1">Duplicados Omitidos</div>
-                    <div className="text-4xl font-black">{importResult.duplicados}</div>
+                    <div className="text-4xl font-bold">{importResult.duplicados}</div>
                   </div>
                 </motion.div>
               )}
               
               <motion.div
-                whileHover={{ scale: 1.05, y: -5 }}
+                whileHover={{ y: -2 }}
                 className="relative overflow-hidden rounded-2xl p-6 bg-gradient-to-br from-orange-500 via-amber-600 to-yellow-600 text-white shadow-xl"
               >
                 <div className="absolute top-0 right-0 w-24 h-24 bg-white/10 rounded-full -mr-8 -mt-8 blur-xl"></div>
                 <div className="relative z-10">
                   <div className="text-xs font-medium text-white/80 mb-1">Errores</div>
-                  <div className="text-4xl font-black">{importResult.errores}</div>
+                  <div className="text-4xl font-bold">{importResult.errores}</div>
                 </div>
               </motion.div>
               
               <motion.div
-                whileHover={{ scale: 1.05, y: -5 }}
+                whileHover={{ y: -2 }}
                 className="relative overflow-hidden rounded-2xl p-6 bg-gradient-to-br from-blue-500 via-indigo-600 to-purple-600 text-white shadow-xl"
               >
                 <div className="absolute top-0 right-0 w-24 h-24 bg-white/10 rounded-full -mr-8 -mt-8 blur-xl"></div>
                 <div className="relative z-10">
                   <div className="text-xs font-medium text-white/80 mb-1">Total ARS Importado</div>
-                  <div className="text-2xl font-black">${importResult.total_ars.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
+                  <div className="text-2xl font-bold">${importResult.total_ars.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
                 </div>
               </motion.div>
             </div>
@@ -646,8 +646,8 @@ const ImportPage: React.FC = () => {
 
           <div className="mt-4 flex justify-end">
             <motion.button
-              whileHover={{ scale: 1.05 }}
-              whileTap={{ scale: 0.95 }}
+              whileHover={{ scale: 1.01 }}
+              whileTap={{ scale: 0.98 }}
               onClick={resetImport}
               className="btn-premium"
             >

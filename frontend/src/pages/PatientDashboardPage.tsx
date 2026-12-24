@@ -1,22 +1,28 @@
 import React, { useState } from 'react';
 import { useQuery } from 'react-query';
-import { useParams, useNavigate } from 'react-router-dom';
-import { pacientesService, consultasService } from '@/services';
+import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
+import { pacientesService, consultasService, presupuestosService, pagosService } from '@/services';
 import LoadingSpinner from '@/components/LoadingSpinner';
 import AnimatedCard from '@/components/AnimatedCard';
 import Odontograma from '@/components/Odontograma';
 import { motion } from 'framer-motion';
-import { ArrowLeft, Calendar, Activity, CreditCard, FileText, Plus, Sparkles, User, Edit, Phone, Mail, MessageCircle, MapPin, Hash, CalendarPlus, CalendarCheck, AlertTriangle, X } from 'lucide-react';
+import { ArrowLeft, Calendar, Activity, CreditCard, FileText, Plus, Sparkles, User, Edit, Phone, Mail, MessageCircle, MapPin, Hash, CalendarPlus, CalendarCheck, AlertTriangle, X, Download, Check, Ban, Wallet } from 'lucide-react';
 import ClinicalNotesModal from '@/components/ClinicalNotesModal';
 import AddConsultaModal from '@/components/AddConsultaModal';
 import AddPacienteModal from '@/components/AddPacienteModal';
+import AddPresupuestoModal from '@/components/AddPresupuestoModal';
+import RegistrarPagoModal from '@/components/RegistrarPagoModal';
+import TratamientosPreviosModal from '@/components/TratamientosPreviosModal';
+import { DeudaTratamiento, Presupuesto } from '@/types';
 import QuickAppointmentModal from '@/components/QuickAppointmentModal';
 import toast from 'react-hot-toast';
 import { formatDateToDDMMYYYY, calculateAge, formatDateToShortLocal, formatDateToLongLocal } from '@/utils/dateFormat';
+import { confirmDialog } from '@/components/ConfirmDialog';
 
 const PatientDashboardPage: React.FC = () => {
   const { patientId: patientIdParam } = useParams<{ patientId: string }>();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [selectedPeriod, setSelectedPeriod] = useState('all');
   const [showClinicalModal, setShowClinicalModal] = useState(false);
   const [showAddConsultaModal, setShowAddConsultaModal] = useState(false);
@@ -27,6 +33,12 @@ const PatientDashboardPage: React.FC = () => {
   const [selectedConsulta, setSelectedConsulta] = useState<any>(null);
   const [selectedConsultationId, setSelectedConsultationId] = useState<number | null>(null);
   const [clinicalNotes, setClinicalNotes] = useState<any[]>([]);
+  const [showPresupuestoModal, setShowPresupuestoModal] = useState(false);
+  const [editingPresupuesto, setEditingPresupuesto] = useState<Presupuesto | null>(null);
+  const [showPagoModal, setShowPagoModal] = useState(false);
+  const [pagoTratamiento, setPagoTratamiento] = useState<DeudaTratamiento | null>(null);
+  const [showTratamientosPreviosModal, setShowTratamientosPreviosModal] = useState(false);
+  const [tratamientoPrevioEditIndex, setTratamientoPrevioEditIndex] = useState<number | null>(null);
 
   const patientId = patientIdParam ? parseInt(patientIdParam, 10) : null;
 
@@ -54,6 +66,27 @@ const PatientDashboardPage: React.FC = () => {
       enabled: !!patientId,
     }
   );
+
+  const { data: presupuestos = [], refetch: refetchPresupuestos } = useQuery(
+    ['patient-presupuestos', patientId],
+    () => presupuestosService.getPresupuestos({ paciente_id: patientId!, limit: 100 }),
+    { enabled: !!patientId }
+  );
+
+  const { data: deudaResumen, refetch: refetchDeuda } = useQuery(
+    ['deuda-resumen', patientId],
+    () => pagosService.getResumen(patientId!),
+    { enabled: !!patientId }
+  );
+
+  React.useEffect(() => {
+    if (searchParams.get('nuevoPresupuesto') === '1') {
+      setEditingPresupuesto(null);
+      setShowPresupuestoModal(true);
+      searchParams.delete('nuevoPresupuesto');
+      setSearchParams(searchParams, { replace: true });
+    }
+  }, [searchParams, setSearchParams]);
 
   // Get next upcoming appointment (consultas pendientes)
   const nextAppointment = consultas
@@ -91,6 +124,20 @@ const PatientDashboardPage: React.FC = () => {
   //   setSelectedConsultationId(consultationId);
   //   setShowClinicalModal(true);
   // };
+
+  const handleQuitarTratamientoPrevio = async (index: number) => {
+    const lista = currentPatient?.tratamientos_previos || [];
+    const item = lista[index];
+    if (!patientId || !item) return;
+    if (!(await confirmDialog({ title: `¿Eliminar "${item.descripcion}"?`, message: `Se quita del diente #${item.diente}.`, confirmLabel: 'Eliminar', tone: 'danger' }))) return;
+    try {
+      await pacientesService.updateTratamientosPrevios(patientId, lista.filter((_, i) => i !== index));
+      toast.success('Tratamiento previo eliminado');
+      refetchPatients();
+    } catch {
+      toast.error('No se pudo eliminar el tratamiento previo');
+    }
+  };
 
   const handleSaveClinicalNote = (note: any) => {
     // In a real app, this would save to the backend
@@ -168,8 +215,8 @@ const PatientDashboardPage: React.FC = () => {
         <div className="relative">
           <div className="flex items-center space-x-4 mb-6">
             <motion.button
-              whileHover={{ scale: 1.05 }}
-              whileTap={{ scale: 0.95 }}
+              whileHover={{ scale: 1.01 }}
+              whileTap={{ scale: 0.98 }}
               onClick={() => navigate('/pacientes')}
               className="p-2 bg-white/20 hover:bg-white/30 rounded-xl transition-colors backdrop-blur-sm"
             >
@@ -180,7 +227,7 @@ const PatientDashboardPage: React.FC = () => {
                 initial={{ opacity: 0, x: -20 }}
                 animate={{ opacity: 1, x: 0 }}
                 transition={{ delay: 0.2 }}
-                className="text-3xl sm:text-4xl font-black flex items-center gap-2"
+                className="text-3xl sm:text-4xl font-bold flex items-center gap-2"
               >
                 <User className="h-8 w-8" />
                 {patientName}
@@ -233,7 +280,7 @@ const PatientDashboardPage: React.FC = () => {
                 <strong>Recomendación:</strong> Actualiza el DNI real del paciente para mantener registros precisos y evitar duplicados.
               </p>
               <motion.button
-                whileHover={{ scale: 1.02 }}
+                whileHover={{ scale: 1.01 }}
                 whileTap={{ scale: 0.98 }}
                 onClick={() => setShowEditPacienteModal(true)}
                 className="inline-flex items-center gap-2 px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white text-sm font-medium rounded-lg transition-colors shadow-sm"
@@ -257,8 +304,8 @@ const PatientDashboardPage: React.FC = () => {
                 Información del Paciente
               </h3>
               <motion.button
-                whileHover={{ scale: 1.05 }}
-                whileTap={{ scale: 0.95 }}
+                whileHover={{ scale: 1.01 }}
+                whileTap={{ scale: 0.98 }}
                 onClick={() => {
                   if (!currentPatient) {
                     toast.error('Esperando datos del paciente...');
@@ -400,8 +447,21 @@ const PatientDashboardPage: React.FC = () => {
 
             <div className="grid grid-cols-2 gap-2">
               <motion.button
-                whileHover={{ scale: 1.05 }}
-                whileTap={{ scale: 0.95 }}
+                whileHover={{ scale: 1.01 }}
+                whileTap={{ scale: 0.98 }}
+                onClick={() => {
+                  setEditingPresupuesto(null);
+                  setShowPresupuestoModal(true);
+                }}
+                className="bg-white/20 hover:bg-white/30 backdrop-blur-sm p-3 rounded-lg flex flex-col items-center justify-center gap-1 transition-all border border-white/30"
+              >
+                <FileText className="h-5 w-5" />
+                <p className="font-bold text-xs">Presupuesto</p>
+              </motion.button>
+
+              <motion.button
+                whileHover={{ scale: 1.01 }}
+                whileTap={{ scale: 0.98 }}
                 onClick={() => setShowQuickAppointmentModal(true)}
                 className="bg-white/20 hover:bg-white/30 backdrop-blur-sm p-3 rounded-lg flex flex-col items-center justify-center gap-1 transition-all border border-white/30"
               >
@@ -411,8 +471,8 @@ const PatientDashboardPage: React.FC = () => {
 
               {currentPatient?.telefono && (
                 <motion.button
-                  whileHover={{ scale: 1.05 }}
-                  whileTap={{ scale: 0.95 }}
+                  whileHover={{ scale: 1.01 }}
+                  whileTap={{ scale: 0.98 }}
                   onClick={() => window.open(`tel:${currentPatient.telefono}`)}
                   className="bg-white/20 hover:bg-white/30 backdrop-blur-sm p-3 rounded-lg flex flex-col items-center justify-center gap-1 transition-all border border-white/30"
                 >
@@ -423,8 +483,8 @@ const PatientDashboardPage: React.FC = () => {
 
               {currentPatient?.telefono && (
                 <motion.button
-                  whileHover={{ scale: 1.05 }}
-                  whileTap={{ scale: 0.95 }}
+                  whileHover={{ scale: 1.01 }}
+                  whileTap={{ scale: 0.98 }}
                   onClick={() => window.open(`https://wa.me/${currentPatient.telefono?.replace(/\D/g, '') || ''}`)}
                   className="bg-white/20 hover:bg-white/30 backdrop-blur-sm p-3 rounded-lg flex flex-col items-center justify-center gap-1 transition-all border border-white/30"
                 >
@@ -435,8 +495,8 @@ const PatientDashboardPage: React.FC = () => {
 
               {currentPatient?.email && (
                 <motion.button
-                  whileHover={{ scale: 1.05 }}
-                  whileTap={{ scale: 0.95 }}
+                  whileHover={{ scale: 1.01 }}
+                  whileTap={{ scale: 0.98 }}
                   onClick={() => window.open(`mailto:${currentPatient.email}`)}
                   className="bg-white/20 hover:bg-white/30 backdrop-blur-sm p-3 rounded-lg flex flex-col items-center justify-center gap-1 transition-all border border-white/30"
                 >
@@ -465,13 +525,13 @@ const PatientDashboardPage: React.FC = () => {
               </div>
               <div className="flex-1">
                 <h3 className="text-sm font-bold text-red-900 mb-2 flex items-center gap-2">
-                  🏥 Información Médica Importante
+                  Información Médica Importante
                 </h3>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   {currentPatient.alergias && (
                     <div className="bg-white/60 rounded-lg p-2 border border-red-200">
                       <p className="text-xs font-bold text-red-800 mb-1 flex items-center gap-1">
-                        🚨 Alergias
+                        Alergias
                       </p>
                       <p className="text-xs text-red-900">{currentPatient.alergias}</p>
                     </div>
@@ -479,7 +539,7 @@ const PatientDashboardPage: React.FC = () => {
                   {currentPatient.medicamentos_actuales && (
                     <div className="bg-white/60 rounded-lg p-2 border border-orange-200">
                       <p className="text-xs font-bold text-orange-800 mb-1 flex items-center gap-1">
-                        💊 Medicamentos
+                        Medicamentos
                       </p>
                       <p className="text-xs text-orange-900">{currentPatient.medicamentos_actuales}</p>
                     </div>
@@ -491,6 +551,43 @@ const PatientDashboardPage: React.FC = () => {
         </AnimatedCard>
       )}
 
+      {deudaResumen && deudaResumen.total_por_cobrar > 0 && (
+        <AnimatedCard delay={0.12}>
+          <div className="bg-gradient-to-r from-amber-50 to-orange-50 border border-amber-200 rounded-xl p-4">
+            <div className="flex items-center justify-between mb-3">
+              <h3 className="text-base font-bold text-amber-900 flex items-center gap-2">
+                <Wallet className="h-4 w-4" />
+                Saldo pendiente
+              </h3>
+              <span className="text-2xl font-bold text-amber-700">
+                ${deudaResumen.total_por_cobrar.toLocaleString('es-AR', { minimumFractionDigits: 2 })}
+              </span>
+            </div>
+            <div className="space-y-2">
+              {deudaResumen.por_tratamiento.map((item) => (
+                <div key={item.consulta_id} className="flex items-center justify-between bg-white/70 rounded-lg p-2 text-sm">
+                  <div>
+                    <p className="font-semibold text-gray-900">{item.tratamiento}</p>
+                    <p className="text-xs text-gray-500">
+                      Total ${item.monto_total.toLocaleString('es-AR')} · Abonado ${item.monto_abonado.toLocaleString('es-AR')}
+                    </p>
+                  </div>
+                  <button
+                    onClick={() => {
+                      setPagoTratamiento(item);
+                      setShowPagoModal(true);
+                    }}
+                    className="px-3 py-1.5 bg-amber-600 text-white rounded-lg text-xs font-semibold"
+                  >
+                    Registrar pago
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        </AnimatedCard>
+      )}
+
       {/* Odontograma Visual */}
       <AnimatedCard delay={0.3}>
         <div className="relative z-30 bg-gradient-to-br from-cyan-50 via-blue-50 to-indigo-50 rounded-xl p-4 border border-cyan-200 shadow-sm overflow-visible">
@@ -499,13 +596,70 @@ const PatientDashboardPage: React.FC = () => {
               <Sparkles className="h-4 w-4 text-cyan-600" />
               Odontograma
             </h3>
+            <button
+              onClick={() => {
+                setTratamientoPrevioEditIndex(null);
+                setShowTratamientosPreviosModal(true);
+              }}
+              className="px-3 py-1.5 bg-red-500 text-white rounded-lg hover:bg-red-600 text-xs font-medium transition-colors flex items-center gap-1.5"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              Tratamientos previos
+            </button>
           </div>
           <div className="overflow-visible">
             <Odontograma 
               treatedTeeth={treatedTeeth} 
               consultations={filteredConsultas}
+              preexistingTreatments={currentPatient?.tratamientos_previos || []}
             />
           </div>
+          <div className="flex flex-wrap justify-center gap-4 mt-4 text-xs text-gray-600">
+            <span className="flex items-center gap-1.5">
+              <span className="w-3 h-3 rounded-full bg-red-500"></span>
+              Ya lo tenía al llegar
+            </span>
+            <span className="flex items-center gap-1.5">
+              <span className="w-3 h-3 rounded-full bg-green-500"></span>
+              Tratado en el consultorio
+            </span>
+          </div>
+          {(currentPatient?.tratamientos_previos?.length ?? 0) > 0 && (
+            <div className="mt-4 bg-white/70 border border-red-200 rounded-lg p-3">
+              <p className="text-xs font-semibold text-red-700 uppercase mb-2">
+                Estado al llegar (primera visita)
+              </p>
+              <div className="flex flex-wrap gap-1.5">
+                {(currentPatient?.tratamientos_previos || [])
+                  .map((t, index) => ({ ...t, index }))
+                  .sort((a, b) => a.diente - b.diente)
+                  .map(t => (
+                    <span key={t.index} className="flex items-center gap-1 pl-2 pr-1 py-0.5 bg-red-50 border border-red-200 rounded-md text-xs text-gray-800">
+                      <span>
+                        <span className="font-bold text-red-600">#{t.diente}</span> {t.descripcion}
+                      </span>
+                      <button
+                        onClick={() => {
+                          setTratamientoPrevioEditIndex(t.index);
+                          setShowTratamientosPreviosModal(true);
+                        }}
+                        className="p-1.5 text-gray-400 hover:text-blue-600 transition-colors"
+                        title="Editar"
+                      >
+                        <Edit className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        onClick={() => handleQuitarTratamientoPrevio(t.index)}
+                        className="p-1.5 text-gray-400 hover:text-red-600 transition-colors"
+                        title="Eliminar"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </span>
+                  ))}
+              </div>
+            </div>
+          )}
         </div>
       </AnimatedCard>
 
@@ -568,7 +722,7 @@ const PatientDashboardPage: React.FC = () => {
                             <div className="flex items-center gap-3 text-xs text-gray-600">
                               {consulta.dientes_tratados && consulta.dientes_tratados.length > 0 && (
                                 <span className="flex items-center gap-1">
-                                  🦷 {consulta.dientes_tratados.sort((a, b) => a - b).join(', ')}
+                                  {consulta.dientes_tratados.sort((a, b) => a - b).join(', ')}
                                 </span>
                               )}
                               <span className="flex items-center gap-1 font-bold text-sm">
@@ -581,7 +735,6 @@ const PatientDashboardPage: React.FC = () => {
                           </div>
                           {consulta.observaciones && (
                             <div className="text-xs text-gray-600 bg-blue-50 border border-blue-200 rounded px-2 py-1">
-                              <span className="font-medium text-blue-700">💬 </span>
                               <span className="line-clamp-1">{consulta.observaciones}</span>
                               <span className="text-blue-600 text-xs ml-1">→ Click para ver más</span>
                             </div>
@@ -678,6 +831,113 @@ const PatientDashboardPage: React.FC = () => {
         </AnimatedCard>
       </div>
 
+      <AnimatedCard delay={0.4}>
+        <div className="glass rounded-2xl shadow-soft p-6 border border-white/20">
+          <div className="flex items-center justify-between mb-6">
+            <h3 className="text-2xl font-bold flex items-center gap-3">
+              <div className="bg-gradient-to-r from-teal-500 to-emerald-500 p-3 rounded-xl">
+                <FileText className="h-6 w-6 text-white" />
+              </div>
+              <span className="gradient-text">Presupuestos</span>
+            </h3>
+            <motion.button
+              whileHover={{ scale: 1.01 }}
+              whileTap={{ scale: 0.98 }}
+              onClick={() => {
+                setEditingPresupuesto(null);
+                setShowPresupuestoModal(true);
+              }}
+              className="btn-premium flex items-center gap-2 shadow-lg"
+            >
+              <Plus className="h-5 w-5" />
+              <span className="hidden sm:inline">Nuevo presupuesto</span>
+            </motion.button>
+          </div>
+
+          {presupuestos.length === 0 ? (
+            <p className="text-gray-500 text-center py-6">Todavía no hay presupuestos para este paciente.</p>
+          ) : (
+            <div className="space-y-3">
+              {presupuestos.map((presupuesto) => (
+                <div key={presupuesto.id} className="bg-white rounded-xl border border-gray-200 p-4">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                      <p className="font-bold text-gray-900">{presupuesto.titulo}</p>
+                      <p className="text-sm text-gray-500">
+                        Válido hasta {formatDateToDDMMYYYY(presupuesto.fecha_vencimiento)} · {presupuesto.dias_validez} días
+                      </p>
+                      <p className="text-lg font-bold text-teal-700 mt-1">
+                        ${Number(presupuesto.total || 0).toLocaleString('es-AR', { minimumFractionDigits: 2 })}
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className={`px-2 py-1 rounded-full text-xs font-semibold capitalize ${
+                        presupuesto.estado === 'aceptado' ? 'bg-green-100 text-green-800' :
+                        presupuesto.estado === 'vencido' ? 'bg-red-100 text-red-800' :
+                        presupuesto.estado === 'rechazado' ? 'bg-gray-100 text-gray-700' :
+                        'bg-teal-100 text-teal-800'
+                      }`}>
+                        {presupuesto.estado}
+                      </span>
+                      <button
+                        onClick={() => presupuestosService.downloadPdf(presupuesto.id, presupuesto.titulo)}
+                        className="px-3 py-1.5 bg-slate-100 text-slate-700 rounded-lg text-xs font-medium flex items-center gap-1"
+                      >
+                        <Download className="h-3 w-3" /> PDF
+                      </button>
+                      {presupuesto.estado !== 'aceptado' && presupuesto.estado !== 'rechazado' && (
+                        <>
+                          <button
+                            onClick={() => {
+                              setEditingPresupuesto(presupuesto);
+                              setShowPresupuestoModal(true);
+                            }}
+                            className="px-3 py-1.5 bg-blue-50 text-blue-700 rounded-lg text-xs font-medium flex items-center gap-1"
+                          >
+                            <Edit className="h-3 w-3" /> Editar
+                          </button>
+                          <button
+                            onClick={async () => {
+                              const sena = window.prompt('Seña / monto abonado inicial (0 si no abonó)', '0');
+                              if (sena === null) return;
+                              try {
+                                await presupuestosService.aceptarPresupuesto(presupuesto.id, {
+                                  monto_abonado: Number(sena) || 0,
+                                  medio_pago: 'efectivo',
+                                });
+                                toast.success('Presupuesto aceptado y prestación creada');
+                                refetchPresupuestos();
+                                refetchConsultas();
+                                refetchDeuda();
+                              } catch {
+                                toast.error('No se pudo aceptar el presupuesto');
+                              }
+                            }}
+                            className="px-3 py-1.5 bg-emerald-50 text-emerald-700 rounded-lg text-xs font-medium flex items-center gap-1"
+                          >
+                            <Check className="h-3 w-3" /> Aceptar
+                          </button>
+                          <button
+                            onClick={async () => {
+                              await presupuestosService.updatePresupuesto(presupuesto.id, { estado: 'rechazado' });
+                              toast.success('Presupuesto rechazado');
+                              refetchPresupuestos();
+                            }}
+                            className="px-3 py-1.5 bg-red-50 text-red-700 rounded-lg text-xs font-medium flex items-center gap-1"
+                          >
+                            <Ban className="h-3 w-3" /> Rechazar
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </AnimatedCard>
+
       {/* Consultation History */}
       <AnimatedCard delay={0.45}>
         <div className="glass rounded-2xl shadow-soft p-6 border border-white/20">
@@ -689,8 +949,8 @@ const PatientDashboardPage: React.FC = () => {
               <span className="gradient-text">Historial de Prestaciones</span>
             </h3>
             <motion.button
-              whileHover={{ scale: 1.05 }}
-              whileTap={{ scale: 0.95 }}
+              whileHover={{ scale: 1.01 }}
+              whileTap={{ scale: 0.98 }}
               onClick={() => setShowAddConsultaModal(true)}
               className="btn-premium flex items-center gap-2 shadow-lg"
             >
@@ -709,6 +969,8 @@ const PatientDashboardPage: React.FC = () => {
                   <th>Fecha</th>
                   <th>Tratamiento</th>
                   <th>Monto</th>
+                  <th>Abonado</th>
+                  <th>Saldo</th>
                   <th>Medio de Pago</th>
                   <th>Estado</th>
                   <th>Acciones</th>
@@ -743,6 +1005,12 @@ const PatientDashboardPage: React.FC = () => {
                         ${consulta.monto_ars.toLocaleString('es-AR')} ARS
                       </td>
                       <td>
+                        ${(consulta.monto_abonado ?? consulta.monto_ars).toLocaleString('es-AR')}
+                      </td>
+                      <td className={(consulta.saldo || 0) > 0 ? 'font-bold text-amber-700' : 'text-gray-500'}>
+                        ${(consulta.saldo ?? 0).toLocaleString('es-AR')}
+                      </td>
+                      <td>
                         <span className="capitalize">{consulta.medio_pago}</span>
                       </td>
                       <td>
@@ -757,8 +1025,8 @@ const PatientDashboardPage: React.FC = () => {
                       <td onClick={(e) => e.stopPropagation()}>
                         <div className="flex gap-2">
                           <motion.button
-                            whileHover={{ scale: 1.05 }}
-                            whileTap={{ scale: 0.95 }}
+                            whileHover={{ scale: 1.01 }}
+                            whileTap={{ scale: 0.98 }}
                             onClick={() => {
                               setEditingConsulta(consulta);
                               setShowAddConsultaModal(true);
@@ -785,7 +1053,7 @@ const PatientDashboardPage: React.FC = () => {
                   key={consulta.id}
                   initial={{ opacity: 0, y: 20 }}
                   animate={{ opacity: 1, y: 0 }}
-                  className="bg-white rounded-2xl p-4 border-2 border-gray-200 shadow-sm cursor-pointer hover:border-blue-400 hover:shadow-lg transition-all"
+                  className="bg-white rounded-2xl p-4 border border-gray-200 shadow-sm cursor-pointer hover:border-blue-400 hover:shadow-lg transition-all"
                   onClick={() => {
                     setSelectedConsulta(consulta);
                     setShowConsultaDetailsModal(true);
@@ -814,13 +1082,19 @@ const PatientDashboardPage: React.FC = () => {
                       <span className="text-gray-600">Monto:</span>
                       <span className="font-bold text-gray-900">${consulta.monto_ars.toLocaleString('es-AR')}</span>
                     </div>
+                    {(consulta.saldo || 0) > 0 && (
+                      <div className="flex justify-between text-sm">
+                        <span className="text-gray-600">Saldo:</span>
+                        <span className="font-bold text-amber-700">${consulta.saldo?.toLocaleString('es-AR')}</span>
+                      </div>
+                    )}
                     <div className="flex justify-between text-sm">
                       <span className="text-gray-600">Pago:</span>
                       <span className="capitalize text-gray-900">{consulta.medio_pago}</span>
                     </div>
                     {consulta.observaciones && (
                       <div className="pt-2 border-t border-gray-200">
-                        <span className="text-gray-600 text-sm font-medium block mb-1">📝 Vista previa:</span>
+                        <span className="text-gray-600 text-sm font-medium block mb-1">Vista previa:</span>
                         <p className="text-gray-700 text-xs bg-blue-50 rounded-lg p-2 border border-blue-200 line-clamp-2">
                           {consulta.observaciones}
                         </p>
@@ -830,7 +1104,7 @@ const PatientDashboardPage: React.FC = () => {
                   </div>
                   
                   <motion.button
-                    whileTap={{ scale: 0.95 }}
+                    whileTap={{ scale: 0.98 }}
                     onClick={(e) => {
                       e.stopPropagation();
                       setEditingConsulta(consulta);
@@ -880,11 +1154,53 @@ const PatientDashboardPage: React.FC = () => {
         onClose={() => {
           setShowAddConsultaModal(false);
           setEditingConsulta(null);
+          refetchConsultas();
+          refetchDeuda();
         }}
         editingConsulta={editingConsulta}
         preselectedPatientId={patientId || undefined}
         preselectedPatientName={patientName || undefined}
       />
+
+      {patientId && (
+        <AddPresupuestoModal
+          isOpen={showPresupuestoModal}
+          onClose={() => {
+            setShowPresupuestoModal(false);
+            setEditingPresupuesto(null);
+            refetchPresupuestos();
+          }}
+          pacienteId={patientId}
+          editingPresupuesto={editingPresupuesto}
+        />
+      )}
+
+      {patientId && (
+        <RegistrarPagoModal
+          isOpen={showPagoModal}
+          onClose={() => {
+            setShowPagoModal(false);
+            setPagoTratamiento(null);
+            refetchConsultas();
+            refetchDeuda();
+          }}
+          pacienteId={patientId}
+          tratamiento={pagoTratamiento}
+        />
+      )}
+
+      {patientId && showTratamientosPreviosModal && (
+        <TratamientosPreviosModal
+          pacienteId={patientId}
+          initial={currentPatient?.tratamientos_previos || []}
+          initialEditIndex={tratamientoPrevioEditIndex}
+          onClose={() => setShowTratamientosPreviosModal(false)}
+          onSaved={() => {
+            setShowTratamientosPreviosModal(false);
+            refetchPatients();
+          }}
+        />
+      )}
 
       {/* Quick Appointment Modal */}
       {patientId && patientName ? (
@@ -961,7 +1277,7 @@ const PatientDashboardPage: React.FC = () => {
             {/* Content */}
             <div className="space-y-4">
               {/* Tratamiento */}
-              <div className="bg-gradient-to-r from-blue-50 to-indigo-50 rounded-xl p-4 border-2 border-blue-200">
+              <div className="bg-gradient-to-r from-blue-50 to-indigo-50 rounded-xl p-4 border border-blue-200">
                 <label className="text-sm font-semibold text-blue-800 block mb-1">Tratamiento</label>
                 <p className="text-lg font-bold text-blue-900">
                   {selectedConsulta.prestacion_usuario?.nombre_personalizado || 'Sin especificar'}
@@ -971,9 +1287,18 @@ const PatientDashboardPage: React.FC = () => {
               {/* Info Grid */}
               <div className="grid grid-cols-2 gap-4">
                 <div className="bg-gray-50 rounded-xl p-4 border border-gray-200">
-                  <label className="text-xs font-semibold text-gray-600 block mb-1">Monto</label>
+                  <label className="text-xs font-semibold text-gray-600 block mb-1">Total</label>
                   <p className="text-xl font-bold text-gray-900">
                     ${selectedConsulta.monto_ars.toLocaleString('es-AR')}
+                  </p>
+                </div>
+                <div className="bg-gray-50 rounded-xl p-4 border border-gray-200">
+                  <label className="text-xs font-semibold text-gray-600 block mb-1">Abonado / Saldo</label>
+                  <p className="text-xl font-bold text-gray-900">
+                    ${(selectedConsulta.monto_abonado ?? selectedConsulta.monto_ars).toLocaleString('es-AR')}
+                    <span className="text-sm font-medium text-amber-700 ml-2">
+                      debe ${(selectedConsulta.saldo ?? 0).toLocaleString('es-AR')}
+                    </span>
                   </p>
                 </div>
                 <div className="bg-gray-50 rounded-xl p-4 border border-gray-200">
@@ -998,8 +1323,8 @@ const PatientDashboardPage: React.FC = () => {
 
               {/* Dientes Tratados */}
               {selectedConsulta.dientes_tratados && selectedConsulta.dientes_tratados.length > 0 && (
-                <div className="bg-purple-50 rounded-xl p-4 border-2 border-purple-200">
-                  <label className="text-sm font-semibold text-purple-800 block mb-2">🦷 Dientes Tratados</label>
+                <div className="bg-purple-50 rounded-xl p-4 border border-purple-200">
+                  <label className="text-sm font-semibold text-purple-800 block mb-2">Dientes Tratados</label>
                   <div className="flex flex-wrap gap-2">
                     {selectedConsulta.dientes_tratados.map((diente: number) => (
                       <span key={diente} className="bg-purple-200 text-purple-900 px-3 py-1 rounded-full text-sm font-bold">
@@ -1012,8 +1337,8 @@ const PatientDashboardPage: React.FC = () => {
 
               {/* Observaciones */}
               {selectedConsulta.observaciones && (
-                <div className="bg-green-50 rounded-xl p-4 border-2 border-green-200">
-                  <label className="text-sm font-semibold text-green-800 block mb-2">📝 Observaciones del Tratamiento</label>
+                <div className="bg-green-50 rounded-xl p-4 border border-green-200">
+                  <label className="text-sm font-semibold text-green-800 block mb-2">Observaciones del Tratamiento</label>
                   <p className="text-gray-800 whitespace-pre-wrap">
                     {selectedConsulta.observaciones}
                   </p>
@@ -1033,8 +1358,32 @@ const PatientDashboardPage: React.FC = () => {
 
             {/* Actions */}
             <div className="flex gap-3 mt-6 pt-4 border-t-2 border-gray-200">
+              {(selectedConsulta.saldo || 0) > 0 && (
+                <motion.button
+                  whileHover={{ scale: 1.01 }}
+                  whileTap={{ scale: 0.98 }}
+                  onClick={() => {
+                    setPagoTratamiento({
+                      consulta_id: selectedConsulta.id,
+                      paciente_id: selectedConsulta.paciente_id,
+                      paciente_nombre: patientName || '',
+                      tratamiento: selectedConsulta.prestacion_usuario?.nombre_personalizado || 'Tratamiento',
+                      fecha_consulta: selectedConsulta.fecha_consulta,
+                      monto_total: selectedConsulta.monto_ars,
+                      monto_abonado: selectedConsulta.monto_abonado ?? selectedConsulta.monto_ars,
+                      saldo: selectedConsulta.saldo || 0,
+                    });
+                    setShowConsultaDetailsModal(false);
+                    setShowPagoModal(true);
+                  }}
+                  className="flex-1 flex items-center justify-center gap-2 bg-gradient-to-r from-amber-500 to-orange-500 text-white px-4 py-3 rounded-xl font-semibold shadow-lg"
+                >
+                  <Wallet className="h-5 w-5" />
+                  Registrar pago
+                </motion.button>
+              )}
               <motion.button
-                whileHover={{ scale: 1.02 }}
+                whileHover={{ scale: 1.01 }}
                 whileTap={{ scale: 0.98 }}
                 onClick={() => {
                   setEditingConsulta(selectedConsulta);
@@ -1047,7 +1396,7 @@ const PatientDashboardPage: React.FC = () => {
                 Editar Prestación
               </motion.button>
               <motion.button
-                whileHover={{ scale: 1.02 }}
+                whileHover={{ scale: 1.01 }}
                 whileTap={{ scale: 0.98 }}
                 onClick={() => setShowConsultaDetailsModal(false)}
                 className="px-6 py-3 bg-gray-200 hover:bg-gray-300 text-gray-700 rounded-xl font-semibold transition-colors"

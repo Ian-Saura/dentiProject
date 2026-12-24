@@ -35,17 +35,14 @@ const LandingPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-white">
+    <div className="min-h-screen overflow-x-clip bg-white">
       {/* Navbar */}
       <nav className="fixed top-0 w-full bg-white/95 backdrop-blur-md border-b border-gray-200 z-50 shadow-sm">
         <div className="container mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex items-center justify-between h-16 sm:h-20">
-            <div className="flex items-center space-x-3">
-              <img 
-                src="/Gemini_Generated_Image_hffliphffliphffl.png" 
-                alt="Manny" 
-                className="h-10 w-auto"
-              />
+            <div className="flex items-center gap-2.5">
+              <img src="/manny-mark.png" alt="" className="h-9 sm:h-10 w-auto" />
+              <span className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">Manny</span>
             </div>
             
             <div className="hidden md:flex items-center space-x-8">
@@ -71,16 +68,16 @@ const LandingPage: React.FC = () => {
 
             <div className="flex items-center space-x-3">
               <motion.button
-                whileHover={{ scale: 1.05 }}
-                whileTap={{ scale: 0.95 }}
+                whileHover={{ scale: 1.01 }}
+                whileTap={{ scale: 0.98 }}
                 onClick={() => navigate('/login')}
                 className="px-4 py-2 text-sm font-medium text-gray-700 hover:text-gray-900 transition-colors"
               >
                 Iniciar Sesión
               </motion.button>
               <motion.button
-                whileHover={{ scale: 1.05 }}
-                whileTap={{ scale: 0.95 }}
+                whileHover={{ scale: 1.01 }}
+                whileTap={{ scale: 0.98 }}
                 onClick={() => navigate('/register')}
                 className="px-5 py-2.5 bg-gradient-to-r from-cyan-500 via-blue-500 to-purple-600 text-white rounded-xl font-bold shadow-lg hover:shadow-xl transition-all text-sm"
               >
@@ -110,7 +107,7 @@ const LandingPage: React.FC = () => {
                 <span className="text-sm font-bold text-cyan-900">Sistema de Gestión Profesional</span>
               </div>
 
-              <h1 className="text-4xl sm:text-5xl lg:text-6xl font-black text-gray-900 mb-6 leading-tight">
+              <h1 className="text-4xl sm:text-5xl lg:text-6xl font-bold text-gray-900 mb-6 leading-tight">
                 Tu consultorio,
                 <span className="block mt-2 bg-gradient-to-r from-cyan-600 via-blue-600 to-purple-600 bg-clip-text text-transparent">
                   más inteligente
@@ -124,8 +121,8 @@ const LandingPage: React.FC = () => {
 
               <div className="flex flex-col sm:flex-row gap-4 mb-8">
                 <motion.button
-                  whileHover={{ scale: 1.05 }}
-                  whileTap={{ scale: 0.95 }}
+                  whileHover={{ scale: 1.01 }}
+                  whileTap={{ scale: 0.98 }}
                   onClick={() => navigate('/register')}
                   className="px-8 py-4 bg-gradient-to-r from-cyan-500 via-blue-500 to-purple-600 text-white rounded-2xl font-bold text-lg shadow-2xl hover:shadow-3xl transition-all flex items-center justify-center space-x-2 group"
                 >
@@ -133,10 +130,10 @@ const LandingPage: React.FC = () => {
                   <ArrowRight className="h-5 w-5 group-hover:translate-x-1 transition-transform" />
                 </motion.button>
                 <motion.button
-                  whileHover={{ scale: 1.05 }}
-                  whileTap={{ scale: 0.95 }}
+                  whileHover={{ scale: 1.01 }}
+                  whileTap={{ scale: 0.98 }}
                   onClick={() => scrollToSection('demo')}
-                  className="px-8 py-4 bg-white border-2 border-gray-300 text-gray-700 rounded-2xl font-bold text-lg hover:border-gray-400 transition-all flex items-center justify-center space-x-2"
+                  className="px-8 py-4 bg-white border border-gray-300 text-gray-700 rounded-2xl font-bold text-lg hover:border-gray-400 transition-all flex items-center justify-center space-x-2"
                 >
                   <Play className="h-5 w-5" />
                   <span>Ver Demo</span>
@@ -162,10 +159,10 @@ const LandingPage: React.FC = () => {
               className="relative"
             >
               <div className="relative bg-gradient-to-br from-cyan-50 via-blue-50 to-purple-50 rounded-3xl p-8 shadow-2xl border border-gray-200 flex items-center justify-center">
-                <img 
-                  src="/Gemini_Generated_Image_hffliphffliphffl.png" 
-                  alt="Manny - Sistema de Gestión" 
-                  className="w-80 h-auto"
+                <img
+                  src="/manny-logo.png"
+                  alt="Manny - Sistema de Gestión"
+                  className="w-56 sm:w-64 h-auto my-6"
                 />
                 
                 {/* Floating stats cards */}
@@ -219,7 +216,7 @@ const LandingPage: React.FC = () => {
               <Play className="h-4 w-4 text-cyan-400" />
               <span className="text-sm font-bold text-cyan-400">Video Demo</span>
             </div>
-            <h2 className="text-3xl sm:text-5xl font-black text-white mb-4">
+            <h2 className="text-3xl sm:text-5xl font-bold text-white mb-4">
               Mirá cómo funciona Manny
             </h2>
             <p className="text-xl text-gray-300 max-w-2xl mx-auto">
@@ -251,8 +248,8 @@ const LandingPage: React.FC = () => {
             
             <div className="mt-8 text-center">
               <motion.button
-                whileHover={{ scale: 1.05 }}
-                whileTap={{ scale: 0.95 }}
+                whileHover={{ scale: 1.01 }}
+                whileTap={{ scale: 0.98 }}
                 onClick={() => navigate('/register')}
                 className="px-10 py-5 bg-gradient-to-r from-cyan-500 via-blue-500 to-purple-600 text-white rounded-2xl font-bold text-lg shadow-2xl hover:shadow-3xl transition-all inline-flex items-center justify-center space-x-2"
               >
@@ -273,7 +270,7 @@ const LandingPage: React.FC = () => {
             viewport={{ once: true }}
             className="text-center mb-16"
           >
-            <h2 className="text-3xl sm:text-4xl font-black text-gray-900 mb-4">
+            <h2 className="text-3xl sm:text-4xl font-bold text-gray-900 mb-4">
               ¿Te suena familiar?
             </h2>
             <p className="text-xl text-gray-600 max-w-2xl mx-auto">
@@ -331,7 +328,7 @@ const LandingPage: React.FC = () => {
               <Zap className="h-4 w-4 text-purple-600" />
               <span className="text-sm font-bold text-purple-900">Dos Módulos, Un Sistema Completo</span>
             </div>
-            <h2 className="text-3xl sm:text-5xl font-black text-gray-900 mb-4">
+            <h2 className="text-3xl sm:text-5xl font-bold text-gray-900 mb-4">
               No son dos sistemas separados
             </h2>
             <p className="text-xl text-gray-600 max-w-3xl mx-auto">
@@ -358,8 +355,8 @@ const LandingPage: React.FC = () => {
                 <Calendar className="h-8 w-8 text-white" />
               </div>
 
-              <h3 className="text-3xl font-black text-gray-900 mb-2">
-                🗓️ MÓDULO OPERATIVO
+              <h3 className="text-3xl font-bold text-gray-900 mb-2">
+                MÓDULO OPERATIVO
               </h3>
               <p className="text-lg text-gray-700 mb-6 font-semibold">
                 Día a día del consultorio
@@ -414,8 +411,8 @@ const LandingPage: React.FC = () => {
                 <BarChart3 className="h-8 w-8 text-white" />
               </div>
 
-              <h3 className="text-3xl font-black text-gray-900 mb-2">
-                📊 MÓDULO ANALÍTICO
+              <h3 className="text-3xl font-bold text-gray-900 mb-2">
+                MÓDULO ANALÍTICO
               </h3>
               <p className="text-lg text-gray-700 mb-6 font-semibold">
                 Decisiones con datos
@@ -464,7 +461,7 @@ const LandingPage: React.FC = () => {
             viewport={{ once: true }}
             className="text-center mb-16"
           >
-            <h2 className="text-3xl sm:text-5xl font-black mb-4">
+            <h2 className="text-3xl sm:text-5xl font-bold mb-4">
               Cuando operativo + analítico trabajan juntos
             </h2>
             <p className="text-xl text-blue-200 max-w-3xl mx-auto">
@@ -517,7 +514,7 @@ const LandingPage: React.FC = () => {
                 whileInView={{ opacity: 1, y: 0 }}
                 viewport={{ once: true }}
                 transition={{ delay: index * 0.1 }}
-                whileHover={{ scale: 1.05, y: -5 }}
+                whileHover={{ y: -2 }}
                 className="bg-white/10 backdrop-blur-lg rounded-2xl p-6 border border-white/20 hover:bg-white/20 transition-all"
               >
                 <div className={`bg-gradient-to-r ${benefit.color} w-12 h-12 rounded-xl flex items-center justify-center mb-4`}>
@@ -540,7 +537,7 @@ const LandingPage: React.FC = () => {
             viewport={{ once: true }}
             className="text-center mb-16"
           >
-            <h2 className="text-3xl sm:text-4xl font-black text-gray-900 mb-4">
+            <h2 className="text-3xl sm:text-4xl font-bold text-gray-900 mb-4">
               Todo lo que necesitás en un solo lugar
             </h2>
             <p className="text-xl text-gray-600">
@@ -565,7 +562,7 @@ const LandingPage: React.FC = () => {
                 whileInView={{ opacity: 1, scale: 1 }}
                 viewport={{ once: true }}
                 transition={{ delay: index * 0.05 }}
-                whileHover={{ y: -5 }}
+                whileHover={{ y: -2 }}
                 className="bg-gradient-to-br from-gray-50 to-gray-100 rounded-2xl p-6 border border-gray-200 hover:border-blue-300 hover:shadow-lg transition-all"
               >
                 <div className="bg-gradient-to-r from-cyan-500 to-blue-500 w-12 h-12 rounded-xl flex items-center justify-center mb-4">
@@ -588,7 +585,7 @@ const LandingPage: React.FC = () => {
             viewport={{ once: true }}
             className="text-center mb-16"
           >
-            <h2 className="text-3xl sm:text-4xl font-black text-gray-900 mb-4">
+            <h2 className="text-3xl sm:text-4xl font-bold text-gray-900 mb-4">
               Planes simples y transparentes
             </h2>
             <p className="text-xl text-gray-600">
@@ -601,10 +598,10 @@ const LandingPage: React.FC = () => {
               {
                 name: "Premium",
                 price: "$39.999",
-                period: "/mes",
+                period: " ARS / mes",
                 description: "Para consultorios profesionales",
                 features: [
-                  "✨ 14 días de prueba gratis",
+                  "14 días de prueba gratis",
                   "Módulo Operativo completo",
                   "Módulo Analítico completo",
                   "Pacientes ilimitados",
@@ -618,11 +615,11 @@ const LandingPage: React.FC = () => {
               },
               {
                 name: "Enterprise",
-                price: "Custom",
+                price: "A medida",
                 period: "",
                 description: "Para múltiples consultorios",
                 features: [
-                  "✨ 14 días de prueba gratis",
+                  "14 días de prueba gratis",
                   "Todo de Premium",
                   "Múltiples sucursales",
                   "API personalizada",
@@ -647,13 +644,13 @@ const LandingPage: React.FC = () => {
               >
                 {plan.popular && (
                   <div className="absolute -top-4 left-1/2 transform -translate-x-1/2 bg-gradient-to-r from-cyan-500 to-blue-600 text-white px-4 py-1 rounded-full text-sm font-bold">
-                    ⭐ MÁS POPULAR
+                    Recomendado
                   </div>
                 )}
 
-                <h3 className="text-2xl font-black text-gray-900 mb-2">{plan.name}</h3>
+                <h3 className="text-2xl font-bold text-gray-900 mb-2">{plan.name}</h3>
                 <div className="mb-4">
-                  <span className="text-4xl font-black text-gray-900">{plan.price}</span>
+                  <span className="text-4xl font-bold text-gray-900">{plan.price}</span>
                   <span className="text-gray-600">{plan.period}</span>
                 </div>
                 <p className="text-gray-600 mb-6">{plan.description}</p>
@@ -668,9 +665,13 @@ const LandingPage: React.FC = () => {
                 </ul>
 
                 <motion.button
-                  whileHover={{ scale: 1.05 }}
-                  whileTap={{ scale: 0.95 }}
-                  onClick={() => navigate('/register')}
+                  whileHover={{ scale: 1.01 }}
+                  whileTap={{ scale: 0.98 }}
+                  onClick={() =>
+                    plan.popular
+                      ? navigate('/register')
+                      : (window.location.href = 'mailto:info@manny.com.ar?subject=Plan%20Enterprise')
+                  }
                   className={`w-full py-3 rounded-xl font-bold text-white bg-gradient-to-r ${plan.color} shadow-lg hover:shadow-xl transition-all`}
                 >
                   {plan.cta}
@@ -689,7 +690,7 @@ const LandingPage: React.FC = () => {
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true }}
           >
-            <h2 className="text-3xl sm:text-5xl font-black text-white mb-6">
+            <h2 className="text-3xl sm:text-5xl font-bold text-white mb-6">
               ¿Listo para transformar tu consultorio?
             </h2>
             <p className="text-xl text-blue-100 mb-8 max-w-2xl mx-auto">
@@ -697,34 +698,23 @@ const LandingPage: React.FC = () => {
             </p>
             <div className="flex flex-col sm:flex-row gap-4 justify-center flex-wrap">
               <motion.button
-                whileHover={{ scale: 1.05 }}
-                whileTap={{ scale: 0.95 }}
+                whileHover={{ scale: 1.01 }}
+                whileTap={{ scale: 0.98 }}
                 onClick={() => navigate('/register')}
-                className="px-10 py-5 bg-white text-blue-600 rounded-2xl font-black text-lg shadow-2xl hover:shadow-3xl transition-all inline-flex items-center justify-center space-x-2"
+                className="px-10 py-5 bg-white text-blue-600 rounded-2xl font-bold text-lg shadow-2xl hover:shadow-3xl transition-all inline-flex items-center justify-center space-x-2"
               >
                 <span>Probar Gratis 14 Días</span>
                 <ChevronRight className="h-6 w-6" />
               </motion.button>
               <motion.button
-                whileHover={{ scale: 1.05 }}
-                whileTap={{ scale: 0.95 }}
+                whileHover={{ scale: 1.01 }}
+                whileTap={{ scale: 0.98 }}
                 onClick={() => scrollToSection('demo')}
                 className="px-10 py-5 bg-white/20 backdrop-blur-lg border-2 border-white text-white rounded-2xl font-bold text-lg hover:bg-white/30 transition-all inline-flex items-center justify-center space-x-2"
               >
                 <Play className="h-6 w-6" />
                 <span>Ver Video Demo</span>
               </motion.button>
-              <motion.a
-                href="https://instagram.com/manny.app"
-                target="_blank"
-                rel="noopener noreferrer"
-                whileHover={{ scale: 1.05 }}
-                whileTap={{ scale: 0.95 }}
-                className="px-10 py-5 bg-white/20 backdrop-blur-lg border-2 border-white text-white rounded-2xl font-bold text-lg hover:bg-white/30 transition-all inline-flex items-center justify-center space-x-2"
-              >
-                <Instagram className="h-6 w-6" />
-                <span>Seguinos en Instagram</span>
-              </motion.a>
             </div>
           </motion.div>
         </div>
@@ -736,11 +726,10 @@ const LandingPage: React.FC = () => {
           <div className="grid md:grid-cols-4 gap-8 mb-8">
             <div>
               <div className="mb-4">
-                <img 
-                  src="/Gemini_Generated_Image_hffliphffliphffl.png" 
-                  alt="Manny" 
-                  className="h-12 w-auto brightness-0 invert"
-                />
+                <div className="flex items-center gap-2.5">
+                  <img src="/manny-mark.png" alt="" className="h-10 w-auto" />
+                  <span className="text-2xl font-bold tracking-tight">Manny</span>
+                </div>
               </div>
               <p className="text-gray-400 text-sm">
                 Sistema de gestión integral para profesionales de la salud
@@ -757,11 +746,11 @@ const LandingPage: React.FC = () => {
             </div>
 
             <div>
-              <h4 className="font-bold mb-4">Empresa</h4>
+              <h4 className="font-bold mb-4">Ayuda y legales</h4>
               <ul className="space-y-2 text-gray-400">
-                <li><a href="#" className="hover:text-white transition-colors">Sobre Nosotros</a></li>
-                <li><a href="#" className="hover:text-white transition-colors">Blog</a></li>
-                <li><a href="#" className="hover:text-white transition-colors">Contacto</a></li>
+                <li><button onClick={() => navigate('/faq')} className="hover:text-white transition-colors">Preguntas frecuentes</button></li>
+                <li><button onClick={() => navigate('/terminos')} className="hover:text-white transition-colors">Términos</button></li>
+                <li><button onClick={() => navigate('/privacidad')} className="hover:text-white transition-colors">Privacidad</button></li>
               </ul>
             </div>
 
@@ -804,7 +793,7 @@ const LandingPage: React.FC = () => {
           </div>
 
           <div className="border-t border-gray-800 pt-8 text-center text-gray-400 text-sm">
-            <p>© 2025 Manny - www.manny.com.ar. Todos los derechos reservados.</p>
+            <p>© {new Date().getFullYear()} Manny · www.manny.com.ar. Todos los derechos reservados.</p>
           </div>
         </div>
       </footer>

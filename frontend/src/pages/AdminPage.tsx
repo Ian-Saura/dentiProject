@@ -2,11 +2,26 @@ import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Users, Shield, Activity, Trash2, Ban, Check, Info, CreditCard, Crown, Clock, Sparkles, Calendar, AlertTriangle, CheckCircle, Settings, Key, FileDown, UserCog, Eye } from 'lucide-react';
+import { FileText, Users, Shield, Activity, Trash2, Ban, Check, Info, CreditCard, Crown, Clock, Sparkles, Calendar, AlertTriangle, CheckCircle, Settings, Key, FileDown, UserCog, Eye } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { adminService, UserWithRole, Role, AdminStats } from '../services/admin';
 import { plansService } from '../services/plans';
 import { formatDateToDDMMYYYY } from '../utils/dateFormat';
+import { confirmDialog } from '@/components/ConfirmDialog';
+
+function formatUltimaConexion(iso: string | null): string {
+  if (!iso) return 'Nunca';
+  const fecha = new Date(iso.endsWith('Z') ? iso : `${iso}Z`);
+  if (Number.isNaN(fecha.getTime())) return 'Nunca';
+  return fecha.toLocaleString('es-AR', {
+    timeZone: 'America/Argentina/Buenos_Aires',
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
 
 export default function AdminPage() {
   const navigate = useNavigate();
@@ -18,6 +33,10 @@ export default function AdminPage() {
   const [filter, setFilter] = useState<'all' | 'active' | 'inactive' | 'needs_verification'>('all');
   const [selectedUser, setSelectedUser] = useState<UserWithRole | null>(null);
   const [showRoleModal, setShowRoleModal] = useState(false);
+  const [paymentUser, setPaymentUser] = useState<UserWithRole | null>(null);
+  const [paymentMoneda, setPaymentMoneda] = useState<'ARS' | 'USD'>('ARS');
+  const [paymentSendReceipt, setPaymentSendReceipt] = useState(true);
+  const [paymentSaving, setPaymentSaving] = useState(false);
   const [selectedRole, setSelectedRole] = useState('');
   const [showPlanModal, setShowPlanModal] = useState(false);
   const [selectedPlan, setSelectedPlan] = useState('');
@@ -90,9 +109,13 @@ export default function AdminPage() {
       return;
     }
 
-    if (!window.confirm(`¿Estás seguro de eliminar a ${user.username}? Esta acción no se puede deshacer.`)) {
-      return;
-    }
+    const confirmado = await confirmDialog({
+      title: `¿Eliminar a ${user.username}?`,
+      message: 'Se borra la cuenta con todos sus datos. Esta acción no se puede deshacer.',
+      confirmLabel: 'Eliminar usuario',
+      tone: 'danger',
+    });
+    if (!confirmado) return;
 
     try {
       await adminService.deleteUser(user.id);
@@ -103,13 +126,30 @@ export default function AdminPage() {
     }
   };
 
-  const handleVerifyPayment = async (user: UserWithRole) => {
+  const handleVerifyPayment = async () => {
+    if (!paymentUser) return;
+    setPaymentSaving(true);
     try {
-      await adminService.verifyPayment(user.id);
-      toast.success(`Pago verificado para ${user.username}`);
+      const result = await adminService.verifyPayment(paymentUser.id, {
+        moneda: paymentMoneda,
+        enviar_recibo: paymentSendReceipt,
+      });
+      const numero = result?.recibo?.numero;
+      if (!paymentSendReceipt) {
+        toast.success(`Pago registrado. Comprobante ${numero} guardado sin enviar.`);
+      } else if (result?.recibo?.enviado) {
+        toast.success(`Pago registrado. Comprobante ${numero} enviado a ${paymentUser.email}.`);
+      } else {
+        toast(`Pago registrado y comprobante ${numero} guardado, pero el correo no salió. Revisá la configuración de email.`, {
+          duration: 7000,
+        });
+      }
+      setPaymentUser(null);
       loadData();
     } catch (error: any) {
-      toast.error('Error al verificar pago: ' + (error.response?.data?.detail || error.message));
+      toast.error('No se pudo registrar el pago: ' + (error.response?.data?.detail || error.message));
+    } finally {
+      setPaymentSaving(false);
     }
   };
 
@@ -155,9 +195,12 @@ export default function AdminPage() {
   };
 
   const handleImpersonateUser = async (user: UserWithRole) => {
-    if (!window.confirm(`¿Estás seguro de que quieres acceder como ${user.username}?\n\nPodrás ver y usar la aplicación como si fueras este usuario. Para volver a tu cuenta de admin, cierra sesión.`)) {
-      return;
-    }
+    const confirmado = await confirmDialog({
+      title: `¿Entrar como ${user.username}?`,
+      message: 'Vas a ver y usar la aplicación como si fueras este usuario. Para volver a tu cuenta de admin, cerrá sesión.',
+      confirmLabel: 'Entrar',
+    });
+    if (!confirmado) return;
 
     try {
       // Guardar el token de admin actual
@@ -246,7 +289,7 @@ export default function AdminPage() {
             <Shield className="w-10 h-10 text-white" />
             <Sparkles className="w-6 h-6 text-white animate-pulse" />
           </div>
-          <h1 className="text-4xl font-black text-white">
+          <h1 className="text-4xl font-bold text-white">
             Panel de Administración
           </h1>
           <p className="mt-2 text-blue-100 text-lg">Gestiona usuarios, planes y permisos del sistema</p>
@@ -265,7 +308,7 @@ export default function AdminPage() {
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-sm font-medium text-blue-100">Total Usuarios</p>
-                <p className="text-3xl font-black mt-1">{stats.total_users}</p>
+                <p className="text-3xl font-bold mt-1">{stats.total_users}</p>
               </div>
               <div className="bg-white/20 p-3 rounded-xl">
                 <Users className="w-8 h-8" />
@@ -282,7 +325,7 @@ export default function AdminPage() {
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-sm font-medium text-green-100">Activos</p>
-                <p className="text-3xl font-black mt-1">{stats.active_users}</p>
+                <p className="text-3xl font-bold mt-1">{stats.active_users}</p>
               </div>
               <div className="bg-white/20 p-3 rounded-xl">
                 <Check className="w-8 h-8" />
@@ -299,7 +342,7 @@ export default function AdminPage() {
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-sm font-medium text-red-100">Inactivos</p>
-                <p className="text-3xl font-black mt-1">{stats.inactive_users}</p>
+                <p className="text-3xl font-bold mt-1">{stats.inactive_users}</p>
               </div>
               <div className="bg-white/20 p-3 rounded-xl">
                 <Ban className="w-8 h-8" />
@@ -311,13 +354,13 @@ export default function AdminPage() {
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.4 }}
-            className="bg-gradient-to-br from-orange-500 to-red-600 rounded-2xl shadow-lg p-6 text-white cursor-pointer hover:scale-105 transition-transform"
+            className="bg-gradient-to-br from-orange-500 to-red-600 rounded-2xl shadow-lg p-6 text-white cursor-pointer hover:scale-[1.02] transition-transform"
             onClick={() => setFilter('needs_verification')}
           >
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-sm font-medium text-orange-100">Requieren Verificación</p>
-                <p className="text-3xl font-black mt-1">{usersNeedingVerification}</p>
+                <p className="text-3xl font-bold mt-1">{usersNeedingVerification}</p>
                 <p className="text-xs text-orange-100 mt-1">Pagos pendientes de revisar</p>
               </div>
               <div className="bg-white/20 p-3 rounded-xl">
@@ -339,7 +382,7 @@ export default function AdminPage() {
                 : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
             }`}
           >
-            📋 Todos ({users.length})
+            Todos ({users.length})
           </button>
           <button
             onClick={() => setFilter('active')}
@@ -349,7 +392,7 @@ export default function AdminPage() {
                 : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
             }`}
           >
-            ✅ Activos ({users.filter(u => u.activo).length})
+            Activos ({users.filter(u => u.activo).length})
           </button>
           <button
             onClick={() => setFilter('inactive')}
@@ -359,7 +402,7 @@ export default function AdminPage() {
                 : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
             }`}
           >
-            ⛔ Inactivos ({users.filter(u => !u.activo).length})
+            Inactivos ({users.filter(u => !u.activo).length})
           </button>
           <button
             onClick={() => setFilter('needs_verification')}
@@ -369,7 +412,7 @@ export default function AdminPage() {
                 : 'bg-orange-100 text-orange-700 hover:bg-orange-200'
             }`}
           >
-            ⚠️ Verificación Pendiente ({usersNeedingVerification})
+            Verificación Pendiente ({usersNeedingVerification})
             {usersNeedingVerification > 0 && (
               <span className="absolute -top-1 -right-1 w-3 h-3 bg-red-500 rounded-full animate-pulse"></span>
             )}
@@ -397,6 +440,9 @@ export default function AdminPage() {
                 </th>
                 <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                   Verificación Pago
+                </th>
+                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                  Última conexión
                 </th>
                 <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                   Estado
@@ -466,7 +512,7 @@ export default function AdminPage() {
                               </span>
                             ) : (
                               <span className="flex items-center gap-1">
-                                ⏱️ {user.dias_restantes} días restantes
+                                {user.dias_restantes} días restantes
                               </span>
                             )}
                           </div>
@@ -488,9 +534,13 @@ export default function AdminPage() {
                           <input
                             type="checkbox"
                             checked={user.pago_verificado && !user.necesita_verificacion}
-                            onChange={() => handleVerifyPayment(user)}
+                            onChange={() => {
+                              setPaymentMoneda('ARS');
+                              setPaymentSendReceipt(true);
+                              setPaymentUser(user);
+                            }}
                             className="w-5 h-5 text-green-600 border-gray-300 rounded focus:ring-green-500 cursor-pointer"
-                            title="Marcar como verificado"
+                            title="Registrar pago y enviar comprobante"
                           />
                           <div className="text-xs">
                             {user.necesita_verificacion ? (
@@ -529,6 +579,13 @@ export default function AdminPage() {
                         <span className="text-xs text-gray-400 font-medium">N/A (Trial)</span>
                         <span className="text-xs text-gray-500">No requiere verificación</span>
                       </div>
+                    )}
+                  </td>
+                  <td className="px-6 py-4 whitespace-nowrap">
+                    {user.ultimo_acceso ? (
+                      <div className="text-sm text-gray-900">{formatUltimaConexion(user.ultimo_acceso)}</div>
+                    ) : (
+                      <span className="text-xs text-gray-400">Nunca</span>
                     )}
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap">
@@ -604,7 +661,7 @@ export default function AdminPage() {
                                 onClick={async () => {
                                   try {
                                     const result = await adminService.clearImportHashes(user.id);
-                                    toast.success(`✅ ${result.message}`);
+                                    toast.success(`${result.message}`);
                                     setShowToolsMenu(null);
                                   } catch (error: any) {
                                     toast.error(`Error: ${error.message}`);
@@ -917,7 +974,83 @@ export default function AdminPage() {
           </motion.div>
         )}
       </AnimatePresence>
+
+      {/* Registrar pago: genera el comprobante y lo envía por correo */}
+      <AnimatePresence>
+        {paymentUser && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-[2px]"
+            onClick={() => !paymentSaving && setPaymentUser(null)}
+          >
+            <motion.div
+              initial={{ opacity: 0, y: 12, scale: 0.98 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 8, scale: 0.98 }}
+              transition={{ duration: 0.18 }}
+              className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl ring-1 ring-slate-900/5"
+              onClick={(event) => event.stopPropagation()}
+            >
+              <h3 className="text-lg font-semibold text-slate-900">Registrar pago</h3>
+              <p className="mt-1 text-sm text-slate-600">
+                {paymentUser.nombre} {paymentUser.apellido} · {paymentUser.email}
+              </p>
+
+              <div className="mt-5 grid grid-cols-2 gap-3">
+                {([
+                  { moneda: 'ARS', titulo: 'Pesos', detalle: 'MercadoPago' },
+                  { moneda: 'USD', titulo: 'Dólares', detalle: 'OneInfinite' },
+                ] as const).map((opcion) => (
+                  <button
+                    key={opcion.moneda}
+                    type="button"
+                    onClick={() => setPaymentMoneda(opcion.moneda)}
+                    className={`rounded-xl border p-3 text-left transition-colors ${
+                      paymentMoneda === opcion.moneda
+                        ? 'border-primary-500 bg-primary-50 ring-2 ring-primary-500/20'
+                        : 'border-slate-200 hover:bg-slate-50'
+                    }`}
+                  >
+                    <span className="block text-sm font-semibold text-slate-900">{opcion.titulo}</span>
+                    <span className="block text-xs text-slate-500">{opcion.detalle}</span>
+                  </button>
+                ))}
+              </div>
+
+              <label className="mt-4 flex cursor-pointer items-start gap-3 rounded-xl border border-slate-200 p-3">
+                <input
+                  type="checkbox"
+                  checked={paymentSendReceipt}
+                  onChange={(event) => setPaymentSendReceipt(event.target.checked)}
+                  className="mt-0.5 h-4 w-4 rounded border-slate-300 text-primary-600 focus:ring-primary-500"
+                />
+                <span className="text-sm text-slate-700">
+                  Enviar el comprobante en PDF por correo
+                  <span className="block text-xs text-slate-500">
+                    Se usa el precio del plan. El comprobante queda guardado en la cuenta del usuario.
+                  </span>
+                </span>
+              </label>
+
+              <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+                <button
+                  type="button"
+                  onClick={() => setPaymentUser(null)}
+                  disabled={paymentSaving}
+                  className="btn-secondary"
+                >
+                  Cancelar
+                </button>
+                <button type="button" onClick={handleVerifyPayment} disabled={paymentSaving} className="btn-primary">
+                  {paymentSaving ? 'Registrando…' : 'Registrar pago'}
+                </button>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }
-

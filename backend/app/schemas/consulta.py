@@ -39,6 +39,8 @@ class ConsultaCreate(BaseModel):
     observaciones: Optional[str] = Field(None, max_length=1000)
     notas_privadas: Optional[str] = Field(None, max_length=1000)
     descuento_aplicado: float = Field(0.0, ge=0, le=100)
+    presupuesto_id: Optional[int] = None
+    monto_abonado: Optional[float] = Field(None, ge=0)
 
 
 class ConsultaUpdate(BaseModel):
@@ -57,6 +59,7 @@ class ConsultaUpdate(BaseModel):
     observaciones: Optional[str] = Field(None, max_length=1000)
     notas_privadas: Optional[str] = Field(None, max_length=1000)
     descuento_aplicado: Optional[float] = Field(None, ge=0, le=100)
+    presupuesto_id: Optional[int] = None
 
 
 class PacienteSimple(BaseModel):
@@ -99,7 +102,10 @@ class ConsultaOut(BaseModel):
     observaciones: Optional[str] = None
     notas_privadas: Optional[str] = None
     descuento_aplicado: float
-    fecha_creacion: datetime  # Changed from date to datetime to match model
+    fecha_creacion: datetime
+    presupuesto_id: Optional[int] = None
+    monto_abonado: float = 0
+    saldo: float = 0
     
     # Related objects - these will be populated from the ORM relationships
     paciente: Optional[PacienteSimple] = None

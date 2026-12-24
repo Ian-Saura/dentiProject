@@ -22,9 +22,10 @@ class PrestacionesUsuarioService:
         offset: int = 0,
         order_by: str = None,
         filtros: dict = None,
+        unicos: bool = False,
     ) -> tuple[list[PrestacionUsuarioOut], int]:
         prestaciones = list_prestaciones_usuario(
-            db, usuario_id, limit=limit, offset=offset, order_by=order_by, filtros=filtros
+            db, usuario_id, limit=limit, offset=offset, order_by=order_by, filtros=filtros, unicos=unicos
         )
         total = count_prestaciones_usuario(db, usuario_id, filtros=filtros)
         return [PrestacionUsuarioOut.model_validate(prestacion) for prestacion in prestaciones], total

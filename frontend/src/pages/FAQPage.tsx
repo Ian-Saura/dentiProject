@@ -13,7 +13,6 @@ import {
 // FAQ Data
 const faqData = [
   {
-    icon: '💡',
     title: 'Sobre la importancia de las finanzas',
     questions: [
       {
@@ -31,7 +30,6 @@ const faqData = [
     ]
   },
   {
-    icon: '📋',
     title: 'Sobre el registro y control',
     questions: [
       {
@@ -53,7 +51,6 @@ const faqData = [
     ]
   },
   {
-    icon: '⏱️',
     title: 'Sobre el costo por hora',
     questions: [
       {
@@ -75,7 +72,6 @@ const faqData = [
     ]
   },
   {
-    icon: '💰',
     title: 'Sobre precios y cobros',
     questions: [
       {
@@ -105,7 +101,6 @@ const faqData = [
     ]
   },
   {
-    icon: '⚖️',
     title: 'Sobre el punto de equilibrio',
     questions: [
       {
@@ -131,7 +126,6 @@ const faqData = [
     ]
   },
   {
-    icon: '💊',
     title: 'Sobre costos variables (materiales e insumos)',
     questions: [
       {
@@ -169,7 +163,6 @@ const faqData = [
     ]
   },
   {
-    icon: '🛠️',
     title: 'Sobre herramientas y tecnología',
     questions: [
       {
@@ -187,7 +180,6 @@ const faqData = [
     ]
   },
   {
-    icon: '❌',
     title: 'Sobre errores comunes',
     questions: [
       {
@@ -209,7 +201,6 @@ const faqData = [
     ]
   },
   {
-    icon: '🔄',
     title: 'Sobre cambios y ajustes',
     questions: [
       {
@@ -227,7 +218,6 @@ const faqData = [
     ]
   },
   {
-    icon: '📈',
     title: 'Sobre sustentabilidad',
     questions: [
       {
@@ -272,16 +262,16 @@ const FAQPage: React.FC = () => {
             
             <div className="flex items-center space-x-3">
               <motion.button
-                whileHover={{ scale: 1.05 }}
-                whileTap={{ scale: 0.95 }}
+                whileHover={{ scale: 1.01 }}
+                whileTap={{ scale: 0.98 }}
                 onClick={() => navigate('/login')}
                 className="px-4 py-2 text-sm font-medium text-gray-700 hover:text-gray-900 transition-colors"
               >
                 Iniciar Sesión
               </motion.button>
               <motion.button
-                whileHover={{ scale: 1.05 }}
-                whileTap={{ scale: 0.95 }}
+                whileHover={{ scale: 1.01 }}
+                whileTap={{ scale: 0.98 }}
                 onClick={() => navigate('/register')}
                 className="px-5 py-2.5 bg-gradient-to-r from-cyan-500 via-blue-500 to-purple-600 text-white rounded-xl font-bold shadow-lg hover:shadow-xl transition-all text-sm"
               >
@@ -306,7 +296,7 @@ const FAQPage: React.FC = () => {
               <HelpCircle className="h-5 w-5 text-purple-600" />
               <span className="text-purple-600 font-bold text-sm">Preguntas Frecuentes</span>
             </div>
-            <h1 className={`${isAuthenticatedPage ? 'text-3xl sm:text-5xl' : 'text-4xl sm:text-6xl'} font-black text-gray-900 mb-4`}>
+            <h1 className={`${isAuthenticatedPage ? 'text-3xl sm:text-5xl' : 'text-4xl sm:text-6xl'} font-bold text-gray-900 mb-4`}>
               Finanzas para Odontólogos
             </h1>
             <p className="text-xl text-gray-600 max-w-2xl mx-auto">
@@ -324,7 +314,6 @@ const FAQPage: React.FC = () => {
                 transition={{ duration: 0.5, delay: categoryIndex * 0.1 }}
               >
                 <h2 className="text-2xl sm:text-3xl font-bold text-gray-900 mb-4 flex items-center space-x-3">
-                  <span className="text-4xl">{category.icon}</span>
                   <span>{category.title}</span>
                 </h2>
                 <div className="space-y-3 mb-8">
@@ -379,17 +368,17 @@ const FAQPage: React.FC = () => {
             transition={{ duration: 0.6, delay: 0.5 }}
             className="mt-16 bg-gradient-to-r from-cyan-600 via-blue-600 to-purple-600 rounded-3xl p-8 sm:p-12 text-center shadow-2xl"
           >
-            <h3 className="text-3xl sm:text-4xl font-black text-white mb-4">
+            <h3 className="text-3xl sm:text-4xl font-bold text-white mb-4">
               ¿Listo para tomar control de tus finanzas?
             </h3>
             <p className="text-xl text-blue-100 mb-8 max-w-2xl mx-auto">
               Comenzá gratis hoy. Sin tarjeta de crédito. Configuración en minutos.
             </p>
             <motion.button
-              whileHover={{ scale: 1.05 }}
-              whileTap={{ scale: 0.95 }}
+              whileHover={{ scale: 1.01 }}
+              whileTap={{ scale: 0.98 }}
               onClick={() => navigate('/register')}
-              className="px-10 py-5 bg-white text-blue-600 rounded-2xl font-black text-lg shadow-2xl hover:shadow-3xl transition-all inline-flex items-center justify-center space-x-2"
+              className="px-10 py-5 bg-white text-blue-600 rounded-2xl font-bold text-lg shadow-2xl hover:shadow-3xl transition-all inline-flex items-center justify-center space-x-2"
             >
               <span>Probar Gratis 14 Días</span>
               <ArrowLeft className="h-6 w-6 rotate-180" />
@@ -404,11 +393,10 @@ const FAQPage: React.FC = () => {
       <footer className="bg-gray-900 text-white py-8 px-4 sm:px-6 lg:px-8 mt-16">
         <div className="container mx-auto text-center">
           <div className="mb-4">
-            <img 
-              src="/Gemini_Generated_Image_hffliphffliphffl.png" 
-              alt="Manny" 
-              className="h-10 w-auto brightness-0 invert mx-auto"
-            />
+            <div className="flex items-center justify-center gap-2.5">
+              <img src="/manny-mark.png" alt="" className="h-9 w-auto" />
+              <span className="text-xl font-bold tracking-tight">Manny</span>
+            </div>
           </div>
           <p className="text-gray-400 text-sm mb-4">
             Sistema de gestión integral para profesionales de la salud

@@ -10,6 +10,7 @@ from loguru import logger
 
 from app.models.turnos import Turno, EstadoTurno
 from app.models.pacientes import Paciente
+from app.services.mensajes_paciente import nombre_profesional
 from app.services.twilio_service import twilio_service
 
 
@@ -117,12 +118,8 @@ class RecordatoriosService:
             }
         
         # Get doctor name
-        if not doctor_name and turno.usuario:
-            doctor_name = f"Dr/a. {turno.usuario.nombre}"
-            if turno.usuario.apellido:
-                doctor_name += f" {turno.usuario.apellido}"
-        elif not doctor_name:
-            doctor_name = "su profesional"
+        if not doctor_name:
+            doctor_name = nombre_profesional(turno.usuario)
         
         # Combine date and time
         appointment_datetime = datetime.combine(
@@ -278,11 +275,7 @@ class RecordatoriosService:
             }
         
         # Get doctor name
-        doctor_name = "su profesional"
-        if turno.usuario:
-            doctor_name = f"Dr/a. {turno.usuario.nombre}"
-            if turno.usuario.apellido:
-                doctor_name += f" {turno.usuario.apellido}"
+        doctor_name = nombre_profesional(turno.usuario)
         
         # Combine date and time
         appointment_datetime = datetime.combine(
@@ -338,11 +331,7 @@ class RecordatoriosService:
         
         # Get doctor name
         if not doctor_name:
-            doctor_name = "su profesional"
-            if turno.usuario:
-                doctor_name = f"Dr/a. {turno.usuario.nombre}"
-                if turno.usuario.apellido:
-                    doctor_name += f" {turno.usuario.apellido}"
+            doctor_name = nombre_profesional(turno.usuario)
         
         # Combine date and time
         appointment_datetime = datetime.combine(

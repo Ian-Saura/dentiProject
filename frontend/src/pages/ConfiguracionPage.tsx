@@ -10,6 +10,7 @@ import { toast } from 'react-hot-toast';
 import { formatDateToDDMMYYYY } from '../utils/dateFormat';
 import { dateInputToISO, isoToDateInput } from '../utils/dateUtils';
 import type { GastoFijo } from '@/types';
+import { confirmDialog } from '@/components/ConfirmDialog';
 
 interface Equipo {
   id: number;
@@ -158,11 +159,11 @@ const ConfiguracionPage: React.FC = () => {
         setEditingEquipo(null);
         setShowEquipoForm(false);
         resetEquipoForm();
-        toast.success('✅ Equipo actualizado correctamente');
+        toast.success('Equipo actualizado correctamente');
       },
       onError: (error: any) => {
         console.error('Error updating equipo:', error);
-        toast.error(`❌ Error: ${error?.response?.data?.detail || error?.message || 'Error al actualizar equipo'}`);
+        toast.error(`Error: ${error?.response?.data?.detail || error?.message || 'Error al actualizar equipo'}`);
       }
     }
   );
@@ -224,10 +225,10 @@ const ConfiguracionPage: React.FC = () => {
       queryClient.invalidateQueries('analytics-resumen');
       queryClient.invalidateQueries('analytics-kpis');
       queryClient.invalidateQueries('punto-equilibrio');
-      toast.success('✅ Parámetros actualizados correctamente');
+      toast.success('Parámetros actualizados correctamente');
     },
     onError: () => {
-      toast.error('❌ Error al actualizar parámetros');
+      toast.error('Error al actualizar parámetros');
     }
   });
 
@@ -295,14 +296,14 @@ const ConfiguracionPage: React.FC = () => {
     setShowGastoForm(true);
   };
 
-  const handleDeleteEquipo = (id: number) => {
-    if (window.confirm('¿Está seguro de que desea eliminar este equipo?')) {
+  const handleDeleteEquipo = async (id: number) => {
+    if (await confirmDialog({ title: '¿Eliminar este equipo?', message: 'Deja de contarse en tus costos.', confirmLabel: 'Eliminar', tone: 'danger' })) {
       deleteEquipoMutation.mutate(id);
     }
   };
 
-  const handleDeleteGasto = (id: number) => {
-    if (window.confirm('¿Está seguro de que desea eliminar este gasto?')) {
+  const handleDeleteGasto = async (id: number) => {
+    if (await confirmDialog({ title: '¿Eliminar este gasto?', message: 'Deja de contarse en tus costos fijos.', confirmLabel: 'Eliminar', tone: 'danger' })) {
       deleteGastoMutation.mutate(id);
     }
   };
@@ -330,7 +331,7 @@ const ConfiguracionPage: React.FC = () => {
               initial={{ opacity: 0, x: -20 }}
               animate={{ opacity: 1, x: 0 }}
               transition={{ delay: 0.2 }}
-              className="text-3xl sm:text-4xl font-black flex items-center gap-2"
+              className="text-3xl sm:text-4xl font-bold flex items-center gap-2"
             >
               <Sparkles className="h-8 w-8 animate-pulse" />
               Configuración de Costos
@@ -358,7 +359,7 @@ const ConfiguracionPage: React.FC = () => {
               </div>
               <div className="flex items-center gap-3">
                 <span className={`text-sm font-medium ${verEnMoneda === 'ARS' ? 'text-dental-600' : 'text-gray-500'}`}>
-                  🇦🇷 ARS
+                  ARS
                 </span>
                 <motion.button
                   whileTap={{ scale: 0.9 }}
@@ -377,7 +378,7 @@ const ConfiguracionPage: React.FC = () => {
                   />
                 </motion.button>
                 <span className={`text-sm font-medium ${verEnMoneda === 'USD' ? 'text-green-600' : 'text-gray-500'}`}>
-                  💵 USD
+                  USD
                 </span>
               </div>
             </div>
@@ -395,7 +396,7 @@ const ConfiguracionPage: React.FC = () => {
         <div className="glass rounded-2xl p-2 shadow-soft border border-white/20">
           <nav className="flex space-x-2">
             <motion.button
-              whileHover={{ scale: 1.02 }}
+              whileHover={{ scale: 1.01 }}
               whileTap={{ scale: 0.98 }}
               onClick={() => setActiveTab('equipos')}
               className={`flex-1 py-3 px-4 rounded-xl font-semibold text-sm transition-all flex items-center justify-center gap-2 ${
@@ -408,7 +409,7 @@ const ConfiguracionPage: React.FC = () => {
               Equipos
             </motion.button>
             <motion.button
-              whileHover={{ scale: 1.02 }}
+              whileHover={{ scale: 1.01 }}
               whileTap={{ scale: 0.98 }}
               onClick={() => setActiveTab('gastos')}
               className={`flex-1 py-3 px-4 rounded-xl font-semibold text-sm transition-all flex items-center justify-center gap-2 ${
@@ -421,7 +422,7 @@ const ConfiguracionPage: React.FC = () => {
               Gastos Fijos
             </motion.button>
             <motion.button
-              whileHover={{ scale: 1.02 }}
+              whileHover={{ scale: 1.01 }}
               whileTap={{ scale: 0.98 }}
               onClick={() => setActiveTab('parametros')}
               className={`flex-1 py-3 px-4 rounded-xl font-semibold text-sm transition-all flex items-center justify-center gap-2 ${
@@ -446,8 +447,8 @@ const ConfiguracionPage: React.FC = () => {
               Equipamiento del Consultorio
             </h2>
             <motion.button
-              whileHover={{ scale: 1.05 }}
-              whileTap={{ scale: 0.95 }}
+              whileHover={{ scale: 1.01 }}
+              whileTap={{ scale: 0.98 }}
               onClick={() => setShowEquipoForm(true)}
               className="btn-premium flex items-center gap-2 w-full sm:w-auto justify-center"
             >
@@ -564,7 +565,7 @@ const ConfiguracionPage: React.FC = () => {
 
                   <div className="flex gap-3 pt-4">
                     <motion.button
-                      whileHover={{ scale: 1.02 }}
+                      whileHover={{ scale: 1.01 }}
                       whileTap={{ scale: 0.98 }}
                       type="submit"
                       disabled={createEquipoMutation.isLoading || updateEquipoMutation.isLoading}
@@ -573,7 +574,7 @@ const ConfiguracionPage: React.FC = () => {
                       {createEquipoMutation.isLoading || updateEquipoMutation.isLoading ? 'Guardando...' : 'Guardar'}
                     </motion.button>
                     <motion.button
-                      whileHover={{ scale: 1.02 }}
+                      whileHover={{ scale: 1.01 }}
                       whileTap={{ scale: 0.98 }}
                       type="button"
                       onClick={() => {
@@ -631,17 +632,17 @@ const ConfiguracionPage: React.FC = () => {
                       <div className="mb-4 text-center py-3 bg-gradient-to-br from-green-50 to-emerald-50 rounded-xl border border-green-200">
                         {verEnMoneda === 'USD' ? (
                           <>
-                            <div className="text-3xl font-black text-green-600">
+                            <div className="text-3xl font-bold text-green-600">
                               ${equipo.monto_compra_usd.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                             </div>
-                            <div className="text-xs text-green-700 font-medium uppercase tracking-wide">💵 USD</div>
+                            <div className="text-xs text-green-700 font-medium uppercase tracking-wide">USD</div>
                           </>
                         ) : (
                           <>
-                            <div className="text-3xl font-black text-green-600">
+                            <div className="text-3xl font-bold text-green-600">
                               ${(equipo.monto_compra_usd * (dolarOficialVenta || 1335)).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                             </div>
-                            <div className="text-xs text-green-700 font-medium uppercase tracking-wide">🇦🇷 ARS</div>
+                            <div className="text-xs text-green-700 font-medium uppercase tracking-wide">ARS</div>
                           </>
                         )}
                       </div>
@@ -668,20 +669,20 @@ const ConfiguracionPage: React.FC = () => {
                       {/* Acciones */}
                       <div className="flex gap-2">
                         <motion.button
-                          whileHover={{ scale: 1.05 }}
-                          whileTap={{ scale: 0.95 }}
+                          whileHover={{ scale: 1.01 }}
+                          whileTap={{ scale: 0.98 }}
                           onClick={() => handleEditEquipo(equipo)}
                           className="flex-1 bg-blue-50 text-blue-600 hover:bg-blue-100 font-medium py-2 px-3 rounded-lg transition-colors text-sm"
                         >
-                          ✏️ Editar
+                          Editar
                         </motion.button>
                         <motion.button
-                          whileHover={{ scale: 1.05 }}
-                          whileTap={{ scale: 0.95 }}
+                          whileHover={{ scale: 1.01 }}
+                          whileTap={{ scale: 0.98 }}
                           onClick={() => handleDeleteEquipo(equipo.id)}
                           className="bg-red-50 text-red-600 hover:bg-red-100 font-medium py-2 px-3 rounded-lg transition-colors text-sm"
                         >
-                          🗑️
+                         
                         </motion.button>
                       </div>
                     </div>
@@ -699,7 +700,7 @@ const ConfiguracionPage: React.FC = () => {
                   : equipo.monto_compra_usd * (dolarOficialVenta || 1335);
                 return sum + montoEnMonedaSeleccionada;
               }, 0);
-              const monedaSimbolo = verEnMoneda === 'USD' ? '💵 USD' : '🇦🇷 ARS';
+              const monedaSimbolo = verEnMoneda === 'USD' ? 'USD' : 'ARS';
               
               return (
                 <div className="mt-8 bg-white rounded-2xl shadow-lg overflow-hidden border-2 border-dental-400">
@@ -710,7 +711,7 @@ const ConfiguracionPage: React.FC = () => {
                         Inversión Total en Equipamiento
                       </span>
                       <div className="text-right">
-                        <div className="text-3xl font-black text-white">
+                        <div className="text-3xl font-bold text-white">
                           ${totalEnMoneda.toLocaleString('es-AR', { 
                             minimumFractionDigits: 2,
                             maximumFractionDigits: 2
@@ -742,8 +743,8 @@ const ConfiguracionPage: React.FC = () => {
                     Agrega equipos de tu consultorio para calcular los costos de amortización y tener un análisis financiero preciso.
                   </p>
                   <motion.button
-                    whileHover={{ scale: 1.05 }}
-                    whileTap={{ scale: 0.95 }}
+                    whileHover={{ scale: 1.01 }}
+                    whileTap={{ scale: 0.98 }}
                     onClick={() => setShowEquipoForm(true)}
                     className="btn-premium inline-flex items-center gap-2"
                   >
@@ -766,7 +767,7 @@ const ConfiguracionPage: React.FC = () => {
               onClick={() => setShowGastoForm(true)}
               className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg flex items-center gap-2 w-full sm:w-auto justify-center"
             >
-              ➕ Nuevo Gasto
+              Nuevo Gasto
             </button>
           </div>
 
@@ -803,8 +804,8 @@ const ConfiguracionPage: React.FC = () => {
                       className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
                       required
                     >
-                      <option value="ARS">🇦🇷 Pesos Argentinos (ARS)</option>
-                      <option value="USD">💵 Dólares (USD)</option>
+                      <option value="ARS">Pesos Argentinos (ARS)</option>
+                      <option value="USD">Dólares (USD)</option>
                     </select>
                   </div>
 
@@ -868,8 +869,8 @@ const ConfiguracionPage: React.FC = () => {
                   // Convert USD to ARS
                   montoEnMonedaSeleccionada = gasto.monto_mensual * (dolarOficialVenta || 1335);
                 }
-                const monedaSimbolo = verEnMoneda === 'USD' ? '💵 USD' : '🇦🇷 ARS';
-                const monedaOriginal = gasto.moneda === 'USD' ? '💵' : '🇦🇷';
+                const monedaSimbolo = verEnMoneda === 'USD' ? 'USD' : 'ARS';
+                const monedaOriginal = gasto.moneda === 'USD' ? '' : '';
                 
                 return (
                   <div key={gasto.id} className="p-6 hover:bg-gray-50">
@@ -896,13 +897,13 @@ const ConfiguracionPage: React.FC = () => {
                           onClick={() => handleEditGasto(gasto)}
                           className="text-blue-600 hover:text-blue-800 text-sm"
                         >
-                          ✏️ Editar
+                          Editar
                         </button>
                         <button
                           onClick={() => handleDeleteGasto(gasto.id)}
                           className="text-red-600 hover:text-red-800 text-sm"
                         >
-                          🗑️ Eliminar
+                          Eliminar
                         </button>
                       </div>
                     </div>
@@ -927,7 +928,7 @@ const ConfiguracionPage: React.FC = () => {
                 }
                 return sum + montoEnMonedaSeleccionada;
               }, 0);
-              const monedaSimbolo = verEnMoneda === 'USD' ? '💵 USD' : '🇦🇷 ARS';
+              const monedaSimbolo = verEnMoneda === 'USD' ? 'USD' : 'ARS';
               
               return (
                 <div className="px-6 py-4 bg-gray-50 border-t border-gray-200">
@@ -968,8 +969,8 @@ const ConfiguracionPage: React.FC = () => {
                     Registra tus gastos fijos mensuales (alquiler, servicios, etc.) para calcular los costos operativos reales de tu consultorio.
                   </p>
                   <motion.button
-                    whileHover={{ scale: 1.05 }}
-                    whileTap={{ scale: 0.95 }}
+                    whileHover={{ scale: 1.01 }}
+                    whileTap={{ scale: 0.98 }}
                     onClick={() => setShowGastoForm(true)}
                     className="btn-premium inline-flex items-center gap-2"
                   >

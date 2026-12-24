@@ -1,5 +1,5 @@
 import api from './api';
-import { Paciente, PacienteCreate } from '@/types';
+import { Paciente, PacienteCreate, TratamientoPrevio } from '@/types';
 
 export const pacientesService = {
   async getPacientes(params?: {
@@ -23,6 +23,11 @@ export const pacientesService = {
 
   async updatePaciente(id: number, paciente: Partial<PacienteCreate>): Promise<Paciente> {
     const response = await api.patch<Paciente>(`/pacientes/${id}`, paciente);
+    return response.data;
+  },
+
+  async updateTratamientosPrevios(id: number, tratamientos: TratamientoPrevio[]): Promise<Paciente> {
+    const response = await api.patch<Paciente>(`/pacientes/${id}`, { tratamientos_previos: tratamientos });
     return response.data;
   },
 

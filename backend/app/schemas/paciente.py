@@ -1,9 +1,23 @@
 from __future__ import annotations
 
 from datetime import date, datetime
-from typing import Optional
+from typing import List, Optional
 
 from pydantic import BaseModel, EmailStr, Field, field_validator
+
+
+class TratamientoPrevio(BaseModel):
+    model_config = {"extra": "forbid"}
+
+    diente: int
+    descripcion: str = Field(..., min_length=1, max_length=200)
+
+    @field_validator('diente')
+    @classmethod
+    def validate_diente(cls, v: int) -> int:
+        if v // 10 not in (1, 2, 3, 4) or v % 10 not in range(1, 9):
+            raise ValueError('Número de diente inválido')
+        return v
 
 
 class PacienteCreate(BaseModel):
@@ -40,6 +54,7 @@ class PacienteUpdate(BaseModel):
     alergias: Optional[str] = Field(None, max_length=1000)
     medicamentos_actuales: Optional[str] = Field(None, max_length=1000)
     observaciones_medicas: Optional[str] = Field(None, max_length=1000)
+    tratamientos_previos: Optional[List[TratamientoPrevio]] = Field(None, max_length=200)
     activo: Optional[bool] = None
 
 
@@ -58,8 +73,14 @@ class PacienteOut(BaseModel):
     alergias: Optional[str]
     medicamentos_actuales: Optional[str]
     observaciones_medicas: Optional[str]
+    tratamientos_previos: List[TratamientoPrevio] = []
     fecha_registro: datetime  # Changed from date to datetime to match model
     activo: bool
+
+    @field_validator('tratamientos_previos', mode='before')
+    @classmethod
+    def default_tratamientos_previos(cls, v):
+        return v or []
 
     @field_validator('email', mode='before')
     @classmethod

@@ -1,63 +1,54 @@
-import { useState } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
-import { useForm } from 'react-hook-form';
+import React, { useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import { GoogleLogin } from '@react-oauth/google';
-import { UserPlus, Mail, Lock, User, Phone, Stethoscope, Eye, EyeOff } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
+import AuthShell, { AuthDivider } from '@/components/auth/AuthShell';
+import GoogleButton from '@/components/auth/GoogleButton';
+import PasswordField, { isPasswordValid } from '@/components/auth/PasswordField';
 
-interface RegisterForm {
-  username: string;
-  email: string;
-  password: string;
-  confirmPassword: string;
-  nombre: string;
-  apellido: string;
-  telefono: string;
-  especialidad: string;
-}
+const ESPECIALIDADES = [
+  { value: 'odontologia', label: 'Odontología' },
+  { value: 'dermatologia', label: 'Dermatología' },
+  { value: 'kinesiologia', label: 'Kinesiología' },
+];
+
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 export default function RegisterPage() {
   const navigate = useNavigate();
   const { register: registerUser, googleLogin } = useAuth();
-  const [showPassword, setShowPassword] = useState(false);
-  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+
+  const [nombre, setNombre] = useState('');
+  const [apellido, setApellido] = useState('');
+  const [email, setEmail] = useState('');
+  const [especialidad, setEspecialidad] = useState('odontologia');
+  const [password, setPassword] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+  const [submitted, setSubmitted] = useState(false);
 
-  const {
-    register,
-    handleSubmit,
-    watch,
-    formState: { errors },
-  } = useForm<RegisterForm>();
+  const emailInvalido = submitted && !EMAIL_REGEX.test(email.trim());
+  const nombreInvalido = submitted && !nombre.trim();
+  const passwordInvalida = submitted && !isPasswordValid(password);
 
-  const password = watch('password');
-
-  const onSubmit = async (data: RegisterForm) => {
-    if (data.password !== data.confirmPassword) {
-      toast.error('Las contraseñas no coinciden');
-      return;
-    }
+  const handleSubmit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setSubmitted(true);
+    if (!nombre.trim() || !EMAIL_REGEX.test(email.trim()) || !isPasswordValid(password)) return;
 
     setIsLoading(true);
     try {
+      // El usuario se genera solo a partir del email; después se ingresa con el email.
       await registerUser({
-        username: data.username,
-        email: data.email,
-        password: data.password,
-        nombre: data.nombre,
-        apellido: data.apellido,
-        telefono: data.telefono,
-        especialidad: data.especialidad,
+        email: email.trim(),
+        password,
+        nombre: nombre.trim(),
+        apellido: apellido.trim() || undefined,
+        especialidad,
       });
-
-      toast.success('¡Registro exitoso! Bienvenido a Manny 🎉');
-      
-      // Redirect to onboarding or dashboard
       navigate('/');
-    } catch (error: any) {
-      const errorMsg = error.response?.data?.detail || 'Error al registrar usuario';
-      toast.error(errorMsg);
+    } catch {
+      // El aviso de error lo muestra el contexto de autenticación.
     } finally {
       setIsLoading(false);
     }
@@ -66,311 +57,150 @@ export default function RegisterPage() {
   const handleGoogleSuccess = async (credentialResponse: any) => {
     try {
       await googleLogin(credentialResponse.credential);
-      toast.success('¡Registro con Google exitoso! 🎉');
       navigate('/');
-    } catch (error: any) {
-      toast.error('Error al registrar con Google');
+    } catch {
+      // El aviso de error lo muestra el contexto de autenticación.
     }
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 flex items-center justify-center p-4">
-      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-4xl overflow-hidden">
-        <div className="grid md:grid-cols-2">
-          {/* Left side - Branding */}
-          <div className="bg-gradient-to-br from-blue-600 to-indigo-700 p-12 text-white flex flex-col justify-center">
-            <div className="mb-8">
-              <UserPlus className="w-16 h-16 mb-4" />
-              <h2 className="text-4xl font-bold mb-2">Únete a Manny</h2>
-              <p className="text-blue-100">
-                La plataforma profesional para gestión de consultorios médicos
-              </p>
-            </div>
+    <AuthShell
+      title="Creá tu cuenta"
+      subtitle={
+        <>
+          <span className="font-semibold text-slate-900">14 días de acceso completo.</span> Sin tarjeta y sin
+          compromiso.
+        </>
+      }
+      footer={
+        <>
+          ¿Ya tenés cuenta?{' '}
+          <Link to="/login" className="font-semibold text-primary-600 hover:text-primary-700">
+            Iniciá sesión
+          </Link>
+        </>
+      }
+    >
+      <GoogleButton
+        text="signup_with"
+        onSuccess={handleGoogleSuccess}
+        onError={() => toast.error('No pudimos conectar con Google. Probá de nuevo.')}
+      />
 
-            <div className="space-y-4">
-              <div className="flex items-start space-x-3">
-                <div className="bg-white/20 rounded-full p-2 mt-1">
-                  <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 20 20">
-                    <path fillRule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clipRule="evenodd" />
-                  </svg>
-                </div>
-                <div>
-                  <h3 className="font-semibold">Gestión Completa</h3>
-                  <p className="text-sm text-blue-100">Pacientes, consultas, presupuestos y más</p>
-                </div>
-              </div>
+      <AuthDivider>o con tu email</AuthDivider>
 
-              <div className="flex items-start space-x-3">
-                <div className="bg-white/20 rounded-full p-2 mt-1">
-                  <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 20 20">
-                    <path fillRule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clipRule="evenodd" />
-                  </svg>
-                </div>
-                <div>
-                  <h3 className="font-semibold">Analytics Avanzado</h3>
-                  <p className="text-sm text-blue-100">Insights y reportes en tiempo real</p>
-                </div>
-              </div>
-
-              <div className="flex items-start space-x-3">
-                <div className="bg-white/20 rounded-full p-2 mt-1">
-                  <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 20 20">
-                    <path fillRule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clipRule="evenodd" />
-                  </svg>
-                </div>
-                <div>
-                  <h3 className="font-semibold">Seguro y Confiable</h3>
-                  <p className="text-sm text-blue-100">Tus datos protegidos con encriptación</p>
-                </div>
-              </div>
-            </div>
+      <form onSubmit={handleSubmit} noValidate className="space-y-4">
+        <div className="grid grid-cols-2 gap-3 sm:gap-4">
+          <div>
+            <label htmlFor="nombre" className="form-label">
+              Nombre
+            </label>
+            <input
+              id="nombre"
+              name="given-name"
+              type="text"
+              autoComplete="given-name"
+              className={`form-input ${nombreInvalido ? 'border-red-400' : ''}`}
+              value={nombre}
+              onChange={(event) => setNombre(event.target.value)}
+              disabled={isLoading}
+              aria-invalid={nombreInvalido}
+            />
+            {nombreInvalido && <p className="form-error">Decinos tu nombre.</p>}
           </div>
-
-          {/* Right side - Form */}
-          <div className="p-12">
-            <h2 className="text-3xl font-bold text-gray-900 mb-2">Crear cuenta</h2>
-            <p className="text-gray-600 mb-6">
-              ¿Ya tienes cuenta?{' '}
-              <Link to="/login" className="text-blue-600 hover:text-blue-700 font-medium">
-                Inicia sesión
-              </Link>
-            </p>
-
-            {/* Google Sign In */}
-            <div className="mb-6">
-              <GoogleLogin
-                onSuccess={handleGoogleSuccess}
-                onError={() => toast.error('Error al autenticar con Google')}
-                useOneTap
-                shape="rectangular"
-                size="large"
-                width="100%"
-              />
-            </div>
-
-            <div className="relative mb-6">
-              <div className="absolute inset-0 flex items-center">
-                <div className="w-full border-t border-gray-300"></div>
-              </div>
-              <div className="relative flex justify-center text-sm">
-                <span className="px-2 bg-white text-gray-500">O regístrate con email</span>
-              </div>
-            </div>
-
-            {/* Registration Form */}
-            <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
-                    Nombre *
-                  </label>
-                  <div className="relative">
-                    <User className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-gray-400" />
-                    <input
-                      {...register('nombre', { required: 'Nombre es requerido' })}
-                      type="text"
-                      className="pl-10 w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                      placeholder="Juan"
-                    />
-                  </div>
-                  {errors.nombre && (
-                    <p className="mt-1 text-sm text-red-600">{errors.nombre.message}</p>
-                  )}
-                </div>
-
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
-                    Apellido
-                  </label>
-                  <div className="relative">
-                    <User className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-gray-400" />
-                    <input
-                      {...register('apellido')}
-                      type="text"
-                      className="pl-10 w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                      placeholder="Pérez"
-                    />
-                  </div>
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Username *
-                </label>
-                <div className="relative">
-                  <User className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-gray-400" />
-                  <input
-                    {...register('username', {
-                      required: 'Username es requerido',
-                      minLength: { value: 3, message: 'Mínimo 3 caracteres' },
-                    })}
-                    type="text"
-                    className="pl-10 w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                    placeholder="juanperez"
-                  />
-                </div>
-                {errors.username && (
-                  <p className="mt-1 text-sm text-red-600">{errors.username.message}</p>
-                )}
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Email *
-                </label>
-                <div className="relative">
-                  <Mail className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-gray-400" />
-                  <input
-                    {...register('email', {
-                      required: 'Email es requerido',
-                      pattern: {
-                        value: /^[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}$/i,
-                        message: 'Email inválido',
-                      },
-                    })}
-                    type="email"
-                    className="pl-10 w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                    placeholder="juan@example.com"
-                  />
-                </div>
-                {errors.email && (
-                  <p className="mt-1 text-sm text-red-600">{errors.email.message}</p>
-                )}
-              </div>
-
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
-                    Especialidad *
-                  </label>
-                  <div className="relative">
-                    <Stethoscope className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-gray-400" />
-                    <select
-                      {...register('especialidad', { required: 'Especialidad es requerida' })}
-                      className="pl-10 w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                    >
-                      <option value="">Seleccionar</option>
-                      <option value="odontologia">Odontología</option>
-                      <option value="dermatologia">Dermatología</option>
-                      <option value="kinesiologia">Kinesiología</option>
-                    </select>
-                  </div>
-                  {errors.especialidad && (
-                    <p className="mt-1 text-sm text-red-600">{errors.especialidad.message}</p>
-                  )}
-                </div>
-
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
-                    Teléfono
-                  </label>
-                  <div className="relative">
-                    <Phone className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-gray-400" />
-                    <input
-                      {...register('telefono')}
-                      type="tel"
-                      className="pl-10 w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                      placeholder="+54 11 1234-5678"
-                    />
-                  </div>
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Contraseña *
-                </label>
-                <div className="relative">
-                  <Lock className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-gray-400" />
-                  <input
-                    {...register('password', {
-                      required: 'Contraseña es requerida',
-                      minLength: { value: 8, message: 'Mínimo 8 caracteres' },
-                      pattern: {
-                        value: /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)/,
-                        message: 'Debe contener mayúscula, minúscula y número',
-                      },
-                    })}
-                    type={showPassword ? 'text' : 'password'}
-                    className="pl-10 pr-10 w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                    placeholder="••••••••"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword(!showPassword)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
-                  >
-                    {showPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
-                  </button>
-                </div>
-                {errors.password && (
-                  <p className="mt-1 text-sm text-red-600">{errors.password.message}</p>
-                )}
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Confirmar Contraseña *
-                </label>
-                <div className="relative">
-                  <Lock className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-gray-400" />
-                  <input
-                    {...register('confirmPassword', {
-                      required: 'Confirmar contraseña es requerido',
-                      validate: (value) =>
-                        value === password || 'Las contraseñas no coinciden',
-                    })}
-                    type={showConfirmPassword ? 'text' : 'password'}
-                    className="pl-10 pr-10 w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                    placeholder="••••••••"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
-                  >
-                    {showConfirmPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
-                  </button>
-                </div>
-                {errors.confirmPassword && (
-                  <p className="mt-1 text-sm text-red-600">{errors.confirmPassword.message}</p>
-                )}
-              </div>
-
-              <button
-                type="submit"
-                disabled={isLoading}
-                className="w-full bg-blue-600 text-white py-3 rounded-lg font-medium hover:bg-blue-700 transition-colors disabled:bg-blue-400 disabled:cursor-not-allowed"
-              >
-                {isLoading ? 'Registrando...' : 'Crear cuenta'}
-              </button>
-            </form>
-
-            <p className="mt-6 text-xs text-gray-500 text-center">
-              Al registrarte, aceptas nuestros{' '}
-              <Link to="/terminos" className="text-blue-600 hover:underline">
-                Términos de Servicio
-              </Link>{' '}
-              y{' '}
-              <Link to="/privacidad" className="text-blue-600 hover:underline">
-                Política de Privacidad
-              </Link>
-            </p>
-            
-            {/* Trial info */}
-            <div className="mt-6 bg-gradient-to-r from-cyan-50 to-blue-50 border-2 border-cyan-200 rounded-xl p-4 text-center">
-              <p className="text-sm font-semibold text-cyan-900">
-                ✨ Acceso completo por 14 días gratis
-              </p>
-              <p className="text-xs text-cyan-700 mt-1">
-                Sin tarjeta de crédito. Empieza a usar Manny inmediatamente.
-              </p>
-            </div>
+          <div>
+            <label htmlFor="apellido" className="form-label">
+              Apellido
+            </label>
+            <input
+              id="apellido"
+              name="family-name"
+              type="text"
+              autoComplete="family-name"
+              className="form-input"
+              value={apellido}
+              onChange={(event) => setApellido(event.target.value)}
+              disabled={isLoading}
+            />
           </div>
         </div>
-      </div>
-    </div>
+
+        <div>
+          <label htmlFor="email" className="form-label">
+            Email
+          </label>
+          <input
+            id="email"
+            name="email"
+            type="email"
+            inputMode="email"
+            autoComplete="email"
+            className={`form-input ${emailInvalido ? 'border-red-400' : ''}`}
+            placeholder="vos@consultorio.com"
+            value={email}
+            onChange={(event) => setEmail(event.target.value)}
+            disabled={isLoading}
+            aria-invalid={emailInvalido}
+          />
+          {emailInvalido && <p className="form-error">Revisá el email: parece incompleto.</p>}
+        </div>
+
+        <div>
+          <label htmlFor="especialidad" className="form-label">
+            Especialidad
+          </label>
+          <select
+            id="especialidad"
+            name="especialidad"
+            className="form-input"
+            value={especialidad}
+            onChange={(event) => setEspecialidad(event.target.value)}
+            disabled={isLoading}
+          >
+            {ESPECIALIDADES.map((opcion) => (
+              <option key={opcion.value} value={opcion.value}>
+                {opcion.label}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div>
+          <PasswordField
+            id="password"
+            label="Contraseña"
+            value={password}
+            onChange={setPassword}
+            autoComplete="new-password"
+            showRules
+            disabled={isLoading}
+          />
+          {passwordInvalida && <p className="form-error">Completá los requisitos de la contraseña.</p>}
+        </div>
+
+        <button type="submit" disabled={isLoading} className="btn-brand w-full !mt-6">
+          {isLoading ? (
+            <>
+              <Loader2 className="h-5 w-5 animate-spin" />
+              Creando tu cuenta…
+            </>
+          ) : (
+            'Crear cuenta gratis'
+          )}
+        </button>
+
+        <p className="text-center text-xs leading-relaxed text-slate-500">
+          Al crear la cuenta aceptás los{' '}
+          <Link to="/terminos" className="underline hover:text-slate-700">
+            Términos
+          </Link>{' '}
+          y la{' '}
+          <Link to="/privacidad" className="underline hover:text-slate-700">
+            Política de Privacidad
+          </Link>
+          .
+        </p>
+      </form>
+    </AuthShell>
   );
 }
-

@@ -1,7 +1,7 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { useMutation, useQuery, useQueryClient } from 'react-query';
 import { motion, AnimatePresence } from 'framer-motion';
-import { X, Users, UserPlus, Sparkles } from 'lucide-react';
+import { X, Users, UserPlus, Sparkles, AlertTriangle } from 'lucide-react';
 import { consultasService, pacientesService, prestacionesService } from '@/services';
 import toast from 'react-hot-toast';
 import AddPacienteModal from './AddPacienteModal';
@@ -16,6 +16,32 @@ interface AddConsultaModalProps {
   editingConsulta?: any | null;
 }
 
+const TRATAMIENTOS_COMUNES = [
+  'Consulta',
+  'Consulta de Urgencia',
+  'Limpieza',
+  'Operatoria Simple',
+  'Operatoria Compleja',
+  'Endodoncia',
+  'Corona',
+  'Extracción Simple',
+  'Extracción Compleja',
+  'Blanqueamiento',
+  'Implante',
+  'Prótesis Parcial Removible',
+  'Prótesis Total Removible',
+  'Placa estabilizadora oclusal',
+  'Obra social',
+];
+
+const formatMonto = (value: number) =>
+  value ? value.toLocaleString('es-AR') : '';
+
+const parseMonto = (value: string) => {
+  const digits = value.replace(/\D/g, '');
+  return digits ? Number(digits) : 0;
+};
+
 interface ConsultaForm {
   paciente_id: number | null;
   paciente_nombre: string;
@@ -24,6 +50,7 @@ interface ConsultaForm {
   prestacion_usuario_id: number | null;
   tratamiento: string;
   monto_ars: number;
+  monto_abonado: number;
   medio_pago: 'efectivo' | 'transferencia' | 'debito' | 'credito' | 'mercadopago' | 'otro';
   fecha_consulta: string;
   observaciones?: string;
@@ -54,6 +81,7 @@ const AddConsultaModal: React.FC<AddConsultaModalProps> = ({
     prestacion_usuario_id: null,
     tratamiento: 'Consulta',
     monto_ars: 30000,
+    monto_abonado: 30000,
     medio_pago: 'efectivo',
     fecha_consulta: new Date().toISOString().split('T')[0],
     observaciones: ''
@@ -68,14 +96,32 @@ const AddConsultaModal: React.FC<AddConsultaModalProps> = ({
   };
 
   // Fetch patients for autocomplete
-  const { data: pacientes } = useQuery('pacientes', () => pacientesService.getPacientes(), {
+  const { data: pacientes } = useQuery('pacientes', () => pacientesService.getPacientes({ limit: 5000 }), {
     enabled: isOpen
   });
   
   // Fetch prestaciones for user
-  const { data: prestaciones } = useQuery('prestaciones-usuario', () => prestacionesService.getPrestacionesUsuario(), {
-    enabled: isOpen
-  });
+  const { data: prestaciones } = useQuery(
+    'prestaciones-usuario',
+    () => prestacionesService.getPrestacionesUsuario({ limit: 100, unicos: true }),
+    { enabled: isOpen }
+  );
+
+  const tratamientosSugeridos = useMemo(() => {
+    const vistos = new Set<string>();
+    const nombres: string[] = [];
+    const agregar = (nombre?: string | null) => {
+      const limpio = nombre?.trim();
+      if (!limpio) return;
+      const clave = limpio.toLowerCase();
+      if (vistos.has(clave)) return;
+      vistos.add(clave);
+      nombres.push(limpio);
+    };
+    prestaciones?.filter((p) => p.activo).forEach((p) => agregar(p.nombre_personalizado));
+    TRATAMIENTOS_COMUNES.forEach(agregar);
+    return nombres.sort((a, b) => a.localeCompare(b, 'es'));
+  }, [prestaciones]);
 
   // Set preselected patient name and ID on mount
   useEffect(() => {
@@ -107,6 +153,7 @@ const AddConsultaModal: React.FC<AddConsultaModalProps> = ({
         prestacion_usuario_id: editingConsulta.prestacion_usuario.id,
         tratamiento: editingConsulta.prestacion_usuario.nombre_personalizado,
         monto_ars: editingConsulta.monto_ars,
+        monto_abonado: editingConsulta.monto_abonado ?? editingConsulta.monto_ars,
         medio_pago: editingConsulta.medio_pago,
         fecha_consulta: isoToDateInput(editingConsulta.fecha_consulta),
         observaciones: editingConsulta.observaciones || ''
@@ -192,6 +239,7 @@ const AddConsultaModal: React.FC<AddConsultaModalProps> = ({
       toast.success('Prestación creada exitosamente');
       queryClient.invalidateQueries('consultas');
       queryClient.invalidateQueries('patient-consultas');
+      queryClient.invalidateQueries('deuda-resumen');
       queryClient.invalidateQueries('analytics-resumen');
       queryClient.invalidateQueries('analytics-kpis');
       queryClient.invalidateQueries('costos-analisis');
@@ -211,6 +259,7 @@ const AddConsultaModal: React.FC<AddConsultaModalProps> = ({
         toast.success('Prestación actualizada exitosamente');
         queryClient.invalidateQueries('consultas');
         queryClient.invalidateQueries('patient-consultas');
+        queryClient.invalidateQueries('deuda-resumen');
         queryClient.invalidateQueries('analytics-resumen');
         handleClose();
       },
@@ -229,6 +278,7 @@ const AddConsultaModal: React.FC<AddConsultaModalProps> = ({
       prestacion_usuario_id: null,
       tratamiento: 'Consulta',
       monto_ars: 30000,
+      monto_abonado: 30000,
       medio_pago: 'efectivo',
       fecha_consulta: new Date().toISOString().split('T')[0]
     });
@@ -290,11 +340,18 @@ const AddConsultaModal: React.FC<AddConsultaModalProps> = ({
         prestacionUsuarioId = editingConsulta.prestacion_usuario.id;
         console.log('✅ Manteniendo prestacion_usuario_id original:', prestacionUsuarioId, 'para:', formData.tratamiento);
       } else {
-        // Treatment changed or creating new: ALWAYS create a new unique prestacion
-        // Each consulta needs its own unique prestacion_usuario
-        console.log('🔍 Creando nueva prestación única para consulta. Tratamiento:', formData.tratamiento);
-        
-        try {
+        const nombreTratamiento = formData.tratamiento.trim();
+        const mismoNombre = (lista?: { nombre_personalizado?: string | null; id: number }[]) =>
+          lista?.find(
+            (p) => (p.nombre_personalizado || '').trim().toLowerCase() === nombreTratamiento.toLowerCase()
+          );
+        const existente =
+          mismoNombre(prestaciones) ||
+          mismoNombre(await prestacionesService.getPrestacionesUsuario({ limit: 100, unicos: true }));
+
+        if (existente) {
+          prestacionUsuarioId = existente.id;
+        } else try {
           console.log('🔍 Buscando prestación base para:', formData.tratamiento);
           // Find the base prestacion from catalog by name
           const basePrestacionesResponse = await prestacionesService.getPrestaciones();
@@ -359,7 +416,7 @@ const AddConsultaModal: React.FC<AddConsultaModalProps> = ({
       console.log('📝 Creando consulta con prestacion_usuario_id:', prestacionUsuarioId);
 
       // Step 2: Create or update consulta
-      const consultaData = {
+      const consultaData: any = {
         paciente_id: pacienteId,
         prestacion_usuario_id: prestacionUsuarioId,
         fecha_consulta: dateInputToISO(formData.fecha_consulta) || formData.fecha_consulta,
@@ -368,6 +425,9 @@ const AddConsultaModal: React.FC<AddConsultaModalProps> = ({
         dientes_tratados: selectedTeeth,
         observaciones: formData.observaciones?.trim() || null
       };
+      if (!editingConsulta) {
+        consultaData.monto_abonado = formData.monto_abonado;
+      }
 
       if (editingConsulta) {
         console.log('═══════════════════════════════════════════════════');
@@ -435,7 +495,7 @@ const AddConsultaModal: React.FC<AddConsultaModalProps> = ({
                   value={patientSearchTerm}
                   onChange={(e) => handlePatientSearchChange(e.target.value)}
                   onFocus={() => !preselectedPatientId && setShowPatientDropdown(true)}
-                  className="w-full px-3 py-2 sm:px-4 sm:py-3 text-sm sm:text-base border-2 border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-dental-500 focus:border-transparent"
+                  className="w-full px-3 py-2 sm:px-4 sm:py-3 text-sm sm:text-base border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-dental-500 focus:border-transparent"
                   placeholder="Buscar por DNI, nombre..."
                   required={!formData.paciente_id}
                   disabled={!!preselectedPatientId}
@@ -443,7 +503,7 @@ const AddConsultaModal: React.FC<AddConsultaModalProps> = ({
                 
                 {/* Dropdown */}
                 {showPatientDropdown && !preselectedPatientId && (
-                  <div className="absolute z-10 w-full mt-1 bg-white border-2 border-gray-200 rounded-xl shadow-xl max-h-60 overflow-y-auto">
+                  <div className="absolute z-10 w-full mt-1 bg-white border border-gray-200 rounded-xl shadow-xl max-h-60 overflow-y-auto">
                     {filteredPatients.length > 0 ? (
                       <>
                         <div className="p-2 text-xs font-semibold text-gray-500 bg-gray-50">
@@ -524,10 +584,10 @@ const AddConsultaModal: React.FC<AddConsultaModalProps> = ({
                     
                     {/* Alergias Alert */}
                     {selectedPatientAlergias && (
-                      <div className="mt-3 px-4 py-3 bg-red-50 border-2 border-red-200 rounded-xl">
+                      <div className="mt-3 px-4 py-3 bg-red-50 border border-red-200 rounded-xl">
                         <div className="flex items-start gap-3">
                           <div className="flex-shrink-0 w-8 h-8 bg-red-100 rounded-full flex items-center justify-center">
-                            <span className="text-red-600 font-bold text-lg">⚠️</span>
+                            <AlertTriangle className="h-4 w-4 text-red-600" />
                           </div>
                           <div className="flex-1">
                             <h4 className="text-sm font-bold text-red-900 mb-1">ALERGIAS DEL PACIENTE</h4>
@@ -573,58 +633,65 @@ const AddConsultaModal: React.FC<AddConsultaModalProps> = ({
                     })
                   });
                 }}
-                className="w-full px-3 py-2 sm:px-4 sm:py-3 text-sm sm:text-base border-2 border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-dental-500 focus:border-transparent"
+                className="w-full px-3 py-2 sm:px-4 sm:py-3 text-sm sm:text-base border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-dental-500 focus:border-transparent"
                 placeholder="Escribe o selecciona un tratamiento..."
                 required
               />
               <datalist id="tratamientos-list">
-                {/* User's custom prestaciones first */}
-                {prestaciones && prestaciones.length > 0 && (
-                  <>
-                    {prestaciones
-                      .filter(p => p.activo)
-                      .sort((a, b) => (a.nombre_personalizado || '').localeCompare(b.nombre_personalizado || ''))
-                      .map(p => (
-                        <option key={p.id} value={p.nombre_personalizado} />
-                      ))}
-                  </>
-                )}
-                {/* Common prestaciones */}
-                <option value="Consulta" />
-                <option value="Consulta de Urgencia" />
-                <option value="Limpieza" />
-                <option value="Operatoria Simple" />
-                <option value="Operatoria Compleja" />
-                <option value="Endodoncia" />
-                <option value="Corona" />
-                <option value="Extracción Simple" />
-                <option value="Extracción Compleja" />
-                <option value="Blanqueamiento" />
-                <option value="Implante" />
-                <option value="Prótesis Parcial Removible" />
-                <option value="Prótesis Total Removible" />
-                <option value="Placa estabilizadora oclusal" />
-                <option value="Obra social" />
+                {tratamientosSugeridos.map((nombre) => (
+                  <option key={nombre} value={nombre} />
+                ))}
               </datalist>
               <p className="text-xs text-gray-500 mt-1">
-                💡 Puedes escribir cualquier tratamiento personalizado. Si no existe, se creará automáticamente
+                Puedes escribir cualquier tratamiento personalizado. Si no existe, se creará automáticamente
               </p>
             </div>
 
             {/* Amount */}
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">
-                Monto (ARS) *
+                Total (ARS) *
               </label>
-              <input
-                type="number"
-                value={formData.monto_ars}
-                onChange={(e) => setFormData({ ...formData, monto_ars: Number(e.target.value) })}
-                className="w-full px-3 py-2 sm:px-4 sm:py-3 text-sm sm:text-base border-2 border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-dental-500 focus:border-transparent"
-                min="0"
-                required
-              />
+              <div className="relative">
+                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 font-semibold">$</span>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  value={formatMonto(formData.monto_ars)}
+                  onChange={(e) => {
+                    const total = parseMonto(e.target.value);
+                    setFormData({
+                      ...formData,
+                      monto_ars: total,
+                      monto_abonado: editingConsulta ? formData.monto_abonado : total,
+                    });
+                  }}
+                  className="w-full pl-8 pr-3 py-2 sm:pr-4 sm:py-3 text-sm sm:text-base border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-dental-500 focus:border-transparent"
+                  required
+                />
+              </div>
             </div>
+
+            {!editingConsulta && (
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  Abonado ahora (ARS)
+                </label>
+                <div className="relative">
+                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 font-semibold">$</span>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={formatMonto(formData.monto_abonado)}
+                    onChange={(e) => setFormData({ ...formData, monto_abonado: parseMonto(e.target.value) })}
+                    className="w-full pl-8 pr-3 py-2 sm:pr-4 sm:py-3 text-sm sm:text-base border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-dental-500 focus:border-transparent"
+                  />
+                </div>
+                <p className="text-xs mt-1 font-medium text-amber-700">
+                  Saldo: ${Math.max(0, formData.monto_ars - formData.monto_abonado).toLocaleString('es-AR')}
+                </p>
+              </div>
+            )}
 
             {/* Payment method */}
             <div>
@@ -634,7 +701,7 @@ const AddConsultaModal: React.FC<AddConsultaModalProps> = ({
               <select
                 value={formData.medio_pago}
                 onChange={(e) => setFormData({ ...formData, medio_pago: e.target.value as any })}
-                className="w-full px-3 py-2 sm:px-4 sm:py-3 text-sm sm:text-base border-2 border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-dental-500 focus:border-transparent"
+                className="w-full px-3 py-2 sm:px-4 sm:py-3 text-sm sm:text-base border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-dental-500 focus:border-transparent"
               >
                 <option value="efectivo">Efectivo</option>
                 <option value="transferencia">Transferencia</option>
@@ -654,7 +721,7 @@ const AddConsultaModal: React.FC<AddConsultaModalProps> = ({
                 type="date"
                 value={formData.fecha_consulta}
                 onChange={(e) => setFormData({ ...formData, fecha_consulta: e.target.value })}
-                className="w-full px-3 py-2 sm:px-4 sm:py-3 text-sm sm:text-base border-2 border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-dental-500 focus:border-transparent"
+                className="w-full px-3 py-2 sm:px-4 sm:py-3 text-sm sm:text-base border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-dental-500 focus:border-transparent"
                 required
               />
             </div>
@@ -662,9 +729,9 @@ const AddConsultaModal: React.FC<AddConsultaModalProps> = ({
             {/* Tooth Selection */}
             <div className="col-span-1 md:col-span-2 mb-4">
               <label className="block text-sm font-medium text-gray-700 mb-2 sm:mb-3">
-                🦷 Dientes Tratados (Opcional)
+                Dientes Tratados (Opcional)
               </label>
-              <div className="bg-gradient-to-br from-cyan-50 to-blue-50 rounded-xl sm:rounded-2xl p-3 sm:p-4 border-2 border-cyan-200">
+              <div className="bg-gradient-to-br from-cyan-50 to-blue-50 rounded-xl sm:rounded-2xl p-3 sm:p-4 border border-cyan-200">
                 <p className="text-xs sm:text-sm text-gray-600 mb-3 text-center">
                   Click en los dientes para seleccionar cuáles fueron tratados
                 </p>
@@ -691,17 +758,17 @@ const AddConsultaModal: React.FC<AddConsultaModalProps> = ({
             {/* Observaciones */}
             <div className="col-span-1 md:col-span-2">
               <label className="block text-sm font-medium text-gray-700 mb-1">
-                📝 Observaciones del Tratamiento (Opcional)
+                Observaciones del Tratamiento (Opcional)
               </label>
               <textarea
                 value={formData.observaciones || ''}
                 onChange={(e) => setFormData({ ...formData, observaciones: e.target.value })}
-                className="w-full px-3 py-2 sm:px-4 sm:py-3 text-sm sm:text-base border-2 border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-dental-500 focus:border-transparent resize-none"
+                className="w-full px-3 py-2 sm:px-4 sm:py-3 text-sm sm:text-base border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-dental-500 focus:border-transparent resize-none"
                 rows={3}
                 placeholder="Ej: Material utilizado, procedimiento específico, indicaciones al paciente..."
               />
               <p className="text-xs text-gray-500 mt-1">
-                💡 Describe características específicas del tratamiento por diente
+                Describe características específicas del tratamiento por diente
               </p>
             </div>
 
@@ -710,7 +777,7 @@ const AddConsultaModal: React.FC<AddConsultaModalProps> = ({
               <button
                 type="button"
                 onClick={handleClose}
-                className="flex-1 px-4 py-2.5 sm:py-3 text-sm sm:text-base border-2 border-gray-300 rounded-lg sm:rounded-xl text-gray-700 font-medium hover:bg-gray-50 transition-colors"
+                className="flex-1 px-4 py-2.5 sm:py-3 text-sm sm:text-base border border-gray-300 rounded-lg sm:rounded-xl text-gray-700 font-medium hover:bg-gray-50 transition-colors"
               >
                 Cancelar
               </button>

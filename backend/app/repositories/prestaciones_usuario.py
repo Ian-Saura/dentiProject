@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Dict, List, Optional
 
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 from loguru import logger
 
@@ -18,6 +18,7 @@ def list_prestaciones_usuario(
     offset: int = 0,
     order_by: Optional[str] = None,
     filtros: Optional[Dict[str, any]] = None,
+    unicos: bool = False,
 ) -> List[PrestacionUsuario]:
     query = select(PrestacionUsuario).where(PrestacionUsuario.usuario_id == usuario_id)
 
@@ -39,7 +40,11 @@ def list_prestaciones_usuario(
         "margen_ganancia_porcentaje": PrestacionUsuario.margen_ganancia_porcentaje,
         "fecha_creacion": PrestacionUsuario.fecha_creacion,
     }
-    if order_by and order_by in allowed_orders:
+    if unicos:
+        nombre_key = func.lower(func.trim(PrestacionUsuario.nombre_personalizado))
+        query = query.where(PrestacionUsuario.nombre_personalizado.is_not(None))
+        query = query.distinct(nombre_key).order_by(nombre_key, PrestacionUsuario.id.asc())
+    elif order_by and order_by in allowed_orders:
         query = query.order_by(allowed_orders[order_by])
     else:
         query = query.order_by(PrestacionUsuario.id.desc())

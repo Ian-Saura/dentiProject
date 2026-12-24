@@ -27,6 +27,19 @@ class UserService:
         return datetime.utcnow().date() > user.fecha_vencimiento
     
     @staticmethod
+    def generate_username(db: Session, email: str) -> str:
+        """Genera un username único a partir del email (lo que va antes de la @)."""
+        base = "".join(c for c in email.split("@")[0].lower() if c.isalnum() or c in "._-")[:40]
+        if len(base) < 3:
+            base = f"{base}user"
+        username = base
+        counter = 1
+        while UserService.get_by_username(db, username):
+            username = f"{base}{counter}"
+            counter += 1
+        return username
+
+    @staticmethod
     def create_user(db: Session, user_data: UserRegister) -> Usuario:
         """Crear nuevo usuario con registro local"""
         # Hash de la contraseña
@@ -35,9 +48,11 @@ class UserService:
         # Obtener rol de usuario por defecto
         user_role = RoleService.get_role_by_name(db, RoleType.user)
         
+        username = user_data.username or UserService.generate_username(db, user_data.email)
+
         # Crear usuario
         user = Usuario(
-            username=user_data.username,
+            username=username,
             email=user_data.email,
             password_hash=hashed_password,
             nombre=user_data.nombre,

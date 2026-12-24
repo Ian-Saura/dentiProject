@@ -112,7 +112,7 @@ const ParametrosTab: React.FC<ParametrosTabProps> = ({
                 type="number"
                 value={diasTrabajo}
                 onChange={(e) => setDiasTrabajo(Number(e.target.value))}
-                  className="w-full px-4 py-2 border-2 border-gray-300 rounded-xl focus:ring-2 focus:ring-dental-600 focus:border-transparent"
+                  className="w-full px-4 py-2 border border-gray-300 rounded-xl focus:ring-2 focus:ring-dental-600 focus:border-transparent"
                   min={100}
                   max={365}
                 />
@@ -126,7 +126,7 @@ const ParametrosTab: React.FC<ParametrosTabProps> = ({
                 type="number"
                 value={horasPorDia}
                 onChange={(e) => setHorasPorDia(Number(e.target.value))}
-                  className="w-full px-4 py-2 border-2 border-gray-300 rounded-xl focus:ring-2 focus:ring-dental-600 focus:border-transparent"
+                  className="w-full px-4 py-2 border border-gray-300 rounded-xl focus:ring-2 focus:ring-dental-600 focus:border-transparent"
                 min={1}
                   max={24}
                 step={0.5}
@@ -134,7 +134,7 @@ const ParametrosTab: React.FC<ParametrosTabProps> = ({
               </div>
             </div>
 
-            <div className="p-4 bg-gradient-to-r from-dental-50 to-dental-100 rounded-xl border-2 border-dental-200">
+            <div className="p-4 bg-gradient-to-r from-dental-50 to-dental-100 rounded-xl border border-dental-200">
               <div className="flex items-center justify-between">
                 <span className="text-sm font-medium text-dental-800">Total Horas Anuales:</span>
                 <span className="text-2xl font-bold text-dental-600">{horasCalculadas.toLocaleString('es-AR')}h</span>
@@ -216,7 +216,7 @@ const ParametrosTab: React.FC<ParametrosTabProps> = ({
                   type="number"
                   name="costo_hora_manual"
                   defaultValue={safeConfig.costo_hora_manual_ars}
-                  className="w-full px-4 py-2 border-2 border-gray-300 rounded-xl focus:ring-2 focus:ring-dental-600 focus:border-transparent"
+                  className="w-full px-4 py-2 border border-gray-300 rounded-xl focus:ring-2 focus:ring-dental-600 focus:border-transparent"
                   min={1000}
                   step={100}
                 />
@@ -229,7 +229,7 @@ const ParametrosTab: React.FC<ParametrosTabProps> = ({
                 <div className="flex items-center justify-between p-3 bg-white rounded-lg border border-gray-200">
                   <div className="flex items-center gap-3">
                     <span className={`text-sm font-medium ${!verCostoEnDolares ? 'text-dental-600' : 'text-gray-500'}`}>
-                      🇦🇷 ARS
+                      ARS
                     </span>
                     <motion.button
                       type="button"
@@ -249,7 +249,7 @@ const ParametrosTab: React.FC<ParametrosTabProps> = ({
                       />
                     </motion.button>
                     <span className={`text-sm font-medium ${verCostoEnDolares ? 'text-green-600' : 'text-gray-500'}`}>
-                      💵 USD
+                      USD
                     </span>
                   </div>
                   {dolarOficialVenta && verCostoEnDolares && (
@@ -260,7 +260,7 @@ const ParametrosTab: React.FC<ParametrosTabProps> = ({
                 </div>
 
                 {/* Cost Display */}
-                <div className="p-4 bg-gradient-to-r from-dental-50 to-dental-100 rounded-xl border-2 border-dental-200">
+                <div className="p-4 bg-gradient-to-r from-dental-50 to-dental-100 rounded-xl border border-dental-200">
                   <div className="text-sm font-medium text-dental-800 mb-2">
                     Costo Calculado Automáticamente:
                   </div>
@@ -294,7 +294,7 @@ const ParametrosTab: React.FC<ParametrosTabProps> = ({
           <motion.button
             type="submit"
             disabled={updateConfigMutation.isLoading}
-            whileHover={{ scale: 1.02 }}
+            whileHover={{ scale: 1.01 }}
             whileTap={{ scale: 0.98 }}
             className="px-8 py-3 bg-gradient-to-r from-dental-600 to-dental-700 text-white font-semibold rounded-xl shadow-lg hover:shadow-xl transition-all disabled:opacity-50 disabled:cursor-not-allowed"
           >

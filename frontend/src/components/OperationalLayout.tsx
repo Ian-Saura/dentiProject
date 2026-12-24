@@ -32,11 +32,11 @@ const OperationalLayout: React.FC<LayoutProps> = ({ children }) => {
 
   // Simple navigation for operational mode - only essential items
   const navigation = [
-    { name: 'Turnos', href: '/operational/turnos', icon: Clock, emoji: '📅', color: 'from-blue-500 to-cyan-500' },
-    { name: 'Pacientes', href: '/operational/pacientes', icon: Users, emoji: '👥', color: 'from-purple-500 to-pink-500' },
-    { name: 'Prestaciones', href: '/operational/prestaciones', icon: FileText, emoji: '📋', color: 'from-green-500 to-emerald-500' },
-    { name: 'Mi Suscripción', href: '/subscription', icon: CreditCard, emoji: '💳', color: 'from-indigo-500 to-purple-500' },
-    { name: 'Ayuda / FAQs', href: '/faqs', icon: HelpCircle, emoji: '❓', color: 'from-orange-500 to-amber-500' },
+    { name: 'Turnos', href: '/operational/turnos', icon: Clock, color: 'from-blue-500 to-cyan-500' },
+    { name: 'Pacientes', href: '/operational/pacientes', icon: Users, color: 'from-purple-500 to-pink-500' },
+    { name: 'Prestaciones', href: '/operational/prestaciones', icon: FileText, color: 'from-green-500 to-emerald-500' },
+    { name: 'Mi Suscripción', href: '/subscription', icon: CreditCard, color: 'from-indigo-500 to-purple-500' },
+    { name: 'Ayuda / FAQs', href: '/faqs', icon: HelpCircle, color: 'from-orange-500 to-amber-500' },
   ];
 
   const switchToAnalytical = () => {
@@ -44,14 +44,6 @@ const OperationalLayout: React.FC<LayoutProps> = ({ children }) => {
     navigate('/');
   };
 
-  const getEspecialidadEmoji = (especialidad: string) => {
-    const emojis = {
-      odontologia: '🦷',
-      dermatologia: '🧴',
-      kinesiologia: '🏃‍♂️',
-    };
-    return emojis[especialidad as keyof typeof emojis] || '🏥';
-  };
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-blue-50 via-cyan-50 to-teal-50">
@@ -109,7 +101,7 @@ const OperationalLayout: React.FC<LayoutProps> = ({ children }) => {
                           : 'text-white/90 hover:bg-white/10 hover:text-white'
                       }`}
                     >
-                      <span className="text-2xl">{item.emoji}</span>
+                      <item.icon className="h-5 w-5 flex-shrink-0" />
                       <span>{item.name}</span>
                       {isActive && <ChevronRight className="h-5 w-5 ml-auto" />}
                     </Link>
@@ -120,7 +112,7 @@ const OperationalLayout: React.FC<LayoutProps> = ({ children }) => {
               {/* Switch Mode Button */}
               <div className="px-4 py-4 border-t border-white/10 space-y-2">
                 <motion.button
-                  whileHover={{ scale: 1.02 }}
+                  whileHover={{ scale: 1.01 }}
                   whileTap={{ scale: 0.98 }}
                   onClick={switchToAnalytical}
                   className="flex items-center space-x-3 px-4 py-3 rounded-xl text-sm font-medium bg-white/20 text-white hover:bg-white/30 w-full transition-all"
@@ -136,7 +128,7 @@ const OperationalLayout: React.FC<LayoutProps> = ({ children }) => {
                   className="block"
                 >
                   <motion.div
-                    whileHover={{ scale: 1.02 }}
+                    whileHover={{ scale: 1.01 }}
                     whileTap={{ scale: 0.98 }}
                     className="flex items-center space-x-3 px-4 py-3 rounded-xl text-sm font-medium text-white/80 hover:bg-white/20 hover:text-white w-full transition-all"
                   >
@@ -146,7 +138,7 @@ const OperationalLayout: React.FC<LayoutProps> = ({ children }) => {
                 </Link>
                 
                 <motion.button
-                  whileHover={{ scale: 1.02 }}
+                  whileHover={{ scale: 1.01 }}
                   whileTap={{ scale: 0.98 }}
                   onClick={() => {
                     logout();
@@ -188,7 +180,7 @@ const OperationalLayout: React.FC<LayoutProps> = ({ children }) => {
               </div>
               <div className="flex-1 min-w-0">
                 <p className="text-sm font-semibold text-white truncate">
-                  {user?.nombre} {getEspecialidadEmoji(user?.especialidad || 'odontologia')}
+                  {user?.nombre}
                 </p>
                 <p className="text-xs text-white/70 capitalize font-medium">
                   Modo Rápido
@@ -214,7 +206,7 @@ const OperationalLayout: React.FC<LayoutProps> = ({ children }) => {
                         : 'text-white/90 hover:bg-white/10 hover:text-white'
                     }`}
                   >
-                    <span className="text-2xl">{item.emoji}</span>
+                    <item.icon className="h-5 w-5 flex-shrink-0" />
                     <span>{item.name}</span>
                     {isActive && <ChevronRight className="h-5 w-5 ml-auto" />}
                   </Link>
@@ -226,7 +218,7 @@ const OperationalLayout: React.FC<LayoutProps> = ({ children }) => {
           {/* Switch Mode & Logout */}
           <div className="px-4 py-4 border-t border-white/10 space-y-2">
             <motion.button
-              whileHover={{ scale: 1.02 }}
+              whileHover={{ scale: 1.01 }}
               whileTap={{ scale: 0.98 }}
               onClick={switchToAnalytical}
               className="flex items-center space-x-3 px-4 py-3 rounded-xl text-sm font-medium bg-white/20 text-white hover:bg-white/30 w-full transition-all backdrop-blur-sm"
@@ -238,7 +230,7 @@ const OperationalLayout: React.FC<LayoutProps> = ({ children }) => {
             
             <Link to="/profile">
               <motion.div
-                whileHover={{ scale: 1.02 }}
+                whileHover={{ scale: 1.01 }}
                 whileTap={{ scale: 0.98 }}
                 className="flex items-center space-x-3 px-4 py-3 rounded-xl text-sm font-medium text-white/80 hover:bg-white/20 hover:text-white w-full transition-all"
               >
@@ -248,7 +240,7 @@ const OperationalLayout: React.FC<LayoutProps> = ({ children }) => {
             </Link>
             
             <motion.button
-              whileHover={{ scale: 1.02 }}
+              whileHover={{ scale: 1.01 }}
               whileTap={{ scale: 0.98 }}
               onClick={logout}
               className="flex items-center space-x-3 px-4 py-3 rounded-xl text-sm font-medium text-white/80 hover:bg-red-500/20 hover:text-white w-full transition-all"

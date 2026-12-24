@@ -2,8 +2,8 @@ import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery } from 'react-query';
 import { motion } from 'framer-motion';
-import { Calendar, Users, FileText, Clock, Plus, Zap, TrendingUp } from 'lucide-react';
-import { turnosService, consultasService, pacientesService } from '@/services';
+import { Calendar, Users, FileText, Clock, Plus, Zap, TrendingUp, Wallet } from 'lucide-react';
+import { turnosService, consultasService, pacientesService, pagosService } from '@/services';
 import { plansService } from '../services/plans';
 import LoadingSpinner from '@/components/LoadingSpinner';
 import UpgradeBanner from '../components/UpgradeBanner';
@@ -31,11 +31,12 @@ const OperationalDashboard: React.FC = () => {
   // Fetch total patients count
   const { data: pacientes, isLoading: loadingPacientes } = useQuery(
     'pacientes',
-    pacientesService.getPacientes
+    () => pacientesService.getPacientes({ limit: 5000 })
   );
 
   // Fetch plan status
   const { data: planStatus } = useQuery('plan-status', plansService.getMyPlanStatus);
+  const { data: deudaResumen } = useQuery('deuda-resumen', () => pagosService.getResumen());
 
   const isLoading = loadingTurnos || loadingConsultas || loadingPacientes;
 
@@ -50,7 +51,6 @@ const OperationalDashboard: React.FC = () => {
       icon: Calendar,
       color: 'from-blue-500 to-cyan-500',
       action: () => navigate('/operational/turnos'),
-      emoji: '📅',
     },
     {
       name: 'Nueva Prestación',
@@ -58,7 +58,6 @@ const OperationalDashboard: React.FC = () => {
       icon: FileText,
       color: 'from-green-500 to-emerald-500',
       action: () => navigate('/operational/prestaciones'),
-      emoji: '📋',
     },
     {
       name: 'Nuevo Paciente',
@@ -66,7 +65,13 @@ const OperationalDashboard: React.FC = () => {
       icon: Users,
       color: 'from-purple-500 to-pink-500',
       action: () => navigate('/operational/pacientes'),
-      emoji: '👥',
+    },
+    {
+      name: 'Presupuesto',
+      description: 'Abrí un paciente y crealo ahí',
+      icon: FileText,
+      color: 'from-teal-500 to-emerald-500',
+      action: () => navigate('/operational/pacientes'),
     },
   ];
 
@@ -108,7 +113,7 @@ const OperationalDashboard: React.FC = () => {
               <Zap className="h-8 w-8" />
             </div>
             <div>
-              <h1 className="text-3xl sm:text-4xl font-black">Modo Operativo</h1>
+              <h1 className="text-3xl sm:text-4xl font-bold">Modo Operativo</h1>
               <p className="text-white/90 text-lg mt-1">
                 {new Date().toLocaleDateString('es-ES', {
                   weekday: 'long',
@@ -123,27 +128,27 @@ const OperationalDashboard: React.FC = () => {
       </motion.div>
 
       {/* Quick Actions - Large Buttons */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
         {quickActions.map((action, index) => (
           <motion.button
             key={action.name}
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: index * 0.1 }}
-            whileHover={{ scale: 1.05, y: -8 }}
-            whileTap={{ scale: 0.95 }}
+            whileHover={{ y: -2 }}
+            whileTap={{ scale: 0.98 }}
             onClick={action.action}
             className={`relative overflow-hidden rounded-3xl p-8 bg-gradient-to-br ${action.color} text-white shadow-2xl hover:shadow-3xl transition-all text-left`}
           >
             <div className="absolute top-0 right-0 w-32 h-32 bg-white/10 rounded-full -mr-12 -mt-12 blur-2xl"></div>
             <div className="relative z-10">
               <div className="flex items-center justify-between mb-4">
-                <span className="text-5xl">{action.emoji}</span>
+                <action.icon className="h-10 w-10" strokeWidth={1.75} />
                 <div className="bg-white/20 rounded-xl p-3 backdrop-blur-sm">
                   <Plus className="h-7 w-7" />
                 </div>
               </div>
-              <h3 className="text-2xl font-black mb-1">{action.name}</h3>
+              <h3 className="text-2xl font-bold mb-1">{action.name}</h3>
               <p className="text-white/80 text-base font-medium">{action.description}</p>
             </div>
           </motion.button>
@@ -151,17 +156,17 @@ const OperationalDashboard: React.FC = () => {
       </div>
 
       {/* Today's Summary Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <motion.div
           initial={{ opacity: 0, scale: 0.9 }}
           animate={{ opacity: 1, scale: 1 }}
           transition={{ delay: 0.3 }}
-          className="bg-white rounded-2xl p-6 shadow-lg border-2 border-blue-100"
+          className="bg-white rounded-2xl p-6 shadow-lg border border-blue-100"
         >
           <div className="flex items-center justify-between">
             <div>
               <p className="text-sm text-gray-600 font-medium mb-1">Turnos Hoy</p>
-              <p className="text-4xl font-black text-blue-600">{turnosHoy.length}</p>
+              <p className="text-4xl font-bold text-blue-600">{turnosHoy.length}</p>
             </div>
             <div className="bg-blue-100 rounded-xl p-3">
               <Clock className="h-8 w-8 text-blue-600" />
@@ -173,12 +178,12 @@ const OperationalDashboard: React.FC = () => {
           initial={{ opacity: 0, scale: 0.9 }}
           animate={{ opacity: 1, scale: 1 }}
           transition={{ delay: 0.4 }}
-          className="bg-white rounded-2xl p-6 shadow-lg border-2 border-green-100"
+          className="bg-white rounded-2xl p-6 shadow-lg border border-green-100"
         >
           <div className="flex items-center justify-between">
             <div>
               <p className="text-sm text-gray-600 font-medium mb-1">Prestaciones</p>
-              <p className="text-4xl font-black text-green-600">
+              <p className="text-4xl font-bold text-green-600">
                 {consultasRecent?.data?.length || 0}
               </p>
               <p className="text-xs text-gray-500 mt-1">recientes</p>
@@ -193,12 +198,12 @@ const OperationalDashboard: React.FC = () => {
           initial={{ opacity: 0, scale: 0.9 }}
           animate={{ opacity: 1, scale: 1 }}
           transition={{ delay: 0.5 }}
-          className="bg-white rounded-2xl p-6 shadow-lg border-2 border-purple-100"
+          className="bg-white rounded-2xl p-6 shadow-lg border border-purple-100"
         >
           <div className="flex items-center justify-between">
             <div>
               <p className="text-sm text-gray-600 font-medium mb-1">Pacientes</p>
-              <p className="text-4xl font-black text-purple-600">{pacientes?.length || 0}</p>
+              <p className="text-4xl font-bold text-purple-600">{pacientes?.length || 0}</p>
               <p className="text-xs text-gray-500 mt-1">en sistema</p>
             </div>
             <div className="bg-purple-100 rounded-xl p-3">
@@ -206,7 +211,61 @@ const OperationalDashboard: React.FC = () => {
             </div>
           </div>
         </motion.div>
+
+        <motion.div
+          initial={{ opacity: 0, scale: 0.9 }}
+          animate={{ opacity: 1, scale: 1 }}
+          transition={{ delay: 0.55 }}
+          className="bg-white rounded-2xl p-6 shadow-lg border border-amber-100"
+        >
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="text-sm text-gray-600 font-medium mb-1">Por cobrar</p>
+              <p className="text-3xl font-bold text-amber-600">
+                ${(deudaResumen?.total_por_cobrar || 0).toLocaleString('es-AR')}
+              </p>
+              <p className="text-xs text-gray-500 mt-1">
+                {deudaResumen?.pacientes_con_deuda || 0} pacientes
+              </p>
+            </div>
+            <div className="bg-amber-100 rounded-xl p-3">
+              <Wallet className="h-8 w-8 text-amber-600" />
+            </div>
+          </div>
+        </motion.div>
       </div>
+
+      {deudaResumen && deudaResumen.por_paciente.length > 0 && (
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="bg-white rounded-2xl p-6 shadow-lg"
+        >
+          <h2 className="text-xl font-bold text-gray-900 mb-4 flex items-center gap-2">
+            <Wallet className="h-6 w-6 text-amber-600" />
+            Cuentas por cobrar
+          </h2>
+          <div className="space-y-2">
+            {deudaResumen.por_paciente.slice(0, 5).map((item) => (
+              <button
+                key={item.paciente_id}
+                onClick={() => navigate(`/operational/pacientes/${item.paciente_id}/dashboard`)}
+                className="w-full flex items-center justify-between p-3 bg-amber-50 rounded-xl hover:bg-amber-100 transition-colors text-left"
+              >
+                <div>
+                  <p className="font-semibold text-gray-900">{item.paciente_nombre}</p>
+                  <p className="text-xs text-gray-500">
+                    {item.tratamientos_con_deuda} tratamiento{item.tratamientos_con_deuda === 1 ? '' : 's'}
+                  </p>
+                </div>
+                <span className="font-bold text-amber-700">
+                  ${item.saldo.toLocaleString('es-AR')}
+                </span>
+              </button>
+            ))}
+          </div>
+        </motion.div>
+      )}
 
       {/* Próximos Turnos */}
       {proximosTurnos.length > 0 && (
@@ -295,7 +354,7 @@ const OperationalDashboard: React.FC = () => {
             <TrendingUp className="h-6 w-6 text-white" />
           </div>
           <div className="flex-1">
-            <h3 className="font-bold text-cyan-900 text-lg mb-1">💡 Consejo Rápido</h3>
+            <h3 className="font-bold text-cyan-900 text-lg mb-1">Consejo Rápido</h3>
             <p className="text-cyan-800 text-sm">
               El modo operativo está diseñado para el uso diario. 
               Para ver análisis financieros, reportes y configuraciones avanzadas, 

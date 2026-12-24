@@ -2,7 +2,7 @@ import api from './api';
 import { AuthResponse, User } from '@/types';
 
 interface RegisterData {
-  username: string;
+  username?: string;
   email: string;
   password: string;
   nombre: string;

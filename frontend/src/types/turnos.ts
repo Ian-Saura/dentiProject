@@ -45,6 +45,7 @@ export interface TurnoCreatePublic {
   duracion_minutos: number;
   nombre_paciente: string;
   apellido_paciente: string;
+  dni_paciente?: string;
   telefono_paciente: string;
   email_paciente?: string;
   motivo_consulta?: string;

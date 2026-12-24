@@ -9,6 +9,8 @@ from twilio.rest import Client
 from twilio.base.exceptions import TwilioRestException
 from loguru import logger
 
+from app.services import mensajes_paciente
+
 
 class TwilioService:
     """Service for sending WhatsApp and SMS messages via Twilio"""
@@ -265,10 +267,8 @@ class TwilioService:
         Returns:
             Dict with send status
         """
-        fecha_str = appointment_date.strftime("%d/%m %H:%M")
-        
-        message = f"Hola {patient_name}! Recordatorio: turno {fecha_str}hs con {doctor_name}. Te esperamos!"
-        
+        message = mensajes_paciente.recordatorio_sms(patient_name, appointment_date, doctor_name)
+
         return self.send_sms(to_phone, message)
     
     def send_appointment_confirmation(
@@ -294,18 +294,13 @@ class TwilioService:
         Returns:
             Dict with send status
         """
-        fecha_str = appointment_date.strftime("%d/%m/%Y")
-        hora_str = appointment_date.strftime("%H:%M")
-        
         # Usar mensaje simple en lugar de template por ahora
-        message = f"¡Hola {patient_name}! Tu turno ha sido agendado con {doctor_name} para el {fecha_str} a las {hora_str}. ¡Te esperamos!"
-        
         if use_whatsapp:
-            logger.info(f"Enviando confirmación WhatsApp a {to_phone}")
-            return self.send_whatsapp(to_phone, message)
-        else:
-            message = f"Turno confirmado: {fecha_str} {hora_str}hs con {doctor_name}. Te esperamos!"
-            return self.send_sms(to_phone, message)
+            logger.info("Enviando confirmación de turno por WhatsApp")
+            return self.send_whatsapp(
+                to_phone, mensajes_paciente.confirmacion_whatsapp(patient_name, appointment_date, doctor_name)
+            )
+        return self.send_sms(to_phone, mensajes_paciente.confirmacion_sms(patient_name, appointment_date, doctor_name))
     
     def send_appointment_cancellation(
         self,
@@ -330,26 +325,13 @@ class TwilioService:
         Returns:
             Dict with send status
         """
-        fecha_str = appointment_date.strftime("%d/%m/%Y")
-        hora_str = appointment_date.strftime("%H:%M")
-        
-        # Build cancellation message
-        message = f"Hola {patient_name}! Tu turno del {fecha_str} a las {hora_str}hs con {doctor_name} ha sido cancelado."
-        
-        if motivo:
-            message += f" Motivo: {motivo}."
-        
-        message += " Por favor contactanos para reagendar."
-        
         if use_whatsapp:
-            return self.send_whatsapp(to_phone, message)
-        else:
-            # SMS version (shorter)
-            sms_message = f"Turno cancelado: {fecha_str} {hora_str}hs con {doctor_name}."
-            if motivo:
-                sms_message += f" {motivo}."
-            sms_message += " Contactanos para reagendar."
-            return self.send_sms(to_phone, sms_message)
+            return self.send_whatsapp(
+                to_phone, mensajes_paciente.cancelacion_whatsapp(patient_name, appointment_date, doctor_name, motivo)
+            )
+        return self.send_sms(
+            to_phone, mensajes_paciente.cancelacion_sms(patient_name, appointment_date, doctor_name, motivo)
+        )
 
 
 # Singleton instance

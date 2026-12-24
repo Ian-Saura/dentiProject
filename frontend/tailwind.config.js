@@ -90,10 +90,20 @@ export default {
         'gradient-trust': 'linear-gradient(135deg, #3b82f6 0%, #8b5cf6 100%)',
         'shimmer-gradient': 'linear-gradient(90deg, transparent, rgba(255,255,255,0.5), transparent)',
       },
+      // Sombras en dos capas, suaves y con tinte azulado: dan profundidad sin "pesar".
       boxShadow: {
-        'soft': '0 2px 15px -3px rgba(0, 0, 0, 0.07), 0 10px 20px -2px rgba(0, 0, 0, 0.04)',
-        'glow': '0 0 20px rgba(59, 130, 246, 0.5)',
-        'glow-dental': '0 0 30px rgba(14, 165, 233, 0.4)',
+        'sm': '0 1px 2px rgba(15, 23, 42, 0.04)',
+        'DEFAULT': '0 1px 2px rgba(15, 23, 42, 0.04), 0 1px 3px rgba(15, 23, 42, 0.06)',
+        'md': '0 2px 4px -1px rgba(15, 23, 42, 0.04), 0 4px 10px -2px rgba(15, 23, 42, 0.06)',
+        'lg': '0 4px 8px -2px rgba(15, 23, 42, 0.04), 0 10px 24px -6px rgba(15, 23, 42, 0.08)',
+        'xl': '0 8px 16px -6px rgba(15, 23, 42, 0.05), 0 18px 40px -12px rgba(15, 23, 42, 0.10)',
+        '2xl': '0 12px 24px -8px rgba(15, 23, 42, 0.06), 0 28px 64px -16px rgba(15, 23, 42, 0.14)',
+        'soft': '0 1px 2px rgba(15, 23, 42, 0.04), 0 8px 24px -6px rgba(15, 23, 42, 0.06)',
+        'glow': '0 8px 24px -8px rgba(59, 130, 246, 0.45)',
+        'glow-dental': '0 8px 28px -10px rgba(14, 165, 233, 0.4)',
+      },
+      letterSpacing: {
+        tight: '-0.02em',
       },
       backdropBlur: {
         xs: '2px',

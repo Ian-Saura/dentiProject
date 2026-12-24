@@ -8,6 +8,13 @@ from sqlalchemy.orm import Session, joinedload
 
 from app.models import Consulta, Paciente, PrestacionUsuario
 from app.schemas import ConsultaOut
+from app.services.saldos import attach_saldos, sum_pagos_por_consulta
+
+
+def _with_saldos(db: Session, usuario_id: int, consultas: List[Consulta]) -> List[ConsultaOut]:
+    pagos_map = sum_pagos_por_consulta(db, usuario_id, [c.id for c in consultas])
+    attach_saldos(consultas, pagos_map)
+    return [ConsultaOut.model_validate(c) for c in consultas]
 
 
 class ConsultasUtilsService:
@@ -67,7 +74,7 @@ class ConsultasUtilsService:
                 pass
 
         consultas = query.all()
-        return [ConsultaOut.model_validate(c) for c in consultas]
+        return _with_saldos(db, usuario_id, consultas)
 
     @staticmethod
     def aplicar_filtros_busqueda(
@@ -115,4 +122,4 @@ class ConsultasUtilsService:
             )
 
         consultas = query.all()
-        return [ConsultaOut.model_validate(c) for c in consultas]
+        return _with_saldos(db, usuario_id, consultas)

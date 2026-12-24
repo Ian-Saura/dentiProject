@@ -8,6 +8,14 @@ from sqlalchemy.orm import Session
 
 from app.models import Consulta, CostoEquipo, GastoFijo
 from app.repositories import get_config_by_usuario
+from app.services.saldos import compute_consulta_saldo, sum_pagos_por_consulta
+
+
+def _ingreso_consulta(consulta: Consulta, pagos_map: Dict[int, float]) -> float:
+    abonado, _ = compute_consulta_saldo(
+        consulta, pagos_map.get(consulta.id), consulta.id in pagos_map
+    )
+    return abonado
 
 
 class AnalyticsService:
@@ -26,7 +34,8 @@ class AnalyticsService:
             }
 
         total_consultas = len(consultas)
-        ingreso_total = sum(c.monto_ars for c in consultas)
+        pagos_map = sum_pagos_por_consulta(db, usuario_id, [c.id for c in consultas])
+        ingreso_total = sum(_ingreso_consulta(c, pagos_map) for c in consultas)
         promedio_consulta = ingreso_total / total_consultas if total_consultas > 0 else 0
 
         # Tratamiento popular - match app.py logic
@@ -52,7 +61,7 @@ class AnalyticsService:
         year_actual = fecha_actual.year
 
         ingresos_mes = sum(
-            c.monto_ars for c in consultas
+            _ingreso_consulta(c, pagos_map) for c in consultas
             if c.fecha_consulta.month == mes_actual and c.fecha_consulta.year == year_actual
         )
 
@@ -85,10 +94,11 @@ class AnalyticsService:
         semana_atras = datetime.now().date() - timedelta(days=7)
         consultas_semana = [c for c in consultas if c.fecha_consulta >= semana_atras]
 
-        # Ingreso promedio diario (últimos 30 días)
+        # Ingreso promedio diario (últimos 30 días) — lo cobrado, no el precio del tratamiento
+        pagos_map = sum_pagos_por_consulta(db, usuario_id, [c.id for c in consultas])
         mes_atras = datetime.now().date() - timedelta(days=30)
         consultas_mes = [c for c in consultas if c.fecha_consulta >= mes_atras]
-        ingreso_mes = sum(c.monto_ars for c in consultas_mes)
+        ingreso_mes = sum(_ingreso_consulta(c, pagos_map) for c in consultas_mes)
         ingreso_promedio_diario = ingreso_mes / 30 if ingreso_mes > 0 else 0
 
         # Crecimiento mensual (comparar este mes vs mes anterior)
@@ -98,11 +108,11 @@ class AnalyticsService:
         year_anterior = year_actual if mes_actual > 1 else year_actual - 1
 
         consultas_mes_actual = sum(
-            c.monto_ars for c in consultas
+            _ingreso_consulta(c, pagos_map) for c in consultas
             if c.fecha_consulta.month == mes_actual and c.fecha_consulta.year == year_actual
         )
         consultas_mes_anterior = sum(
-            c.monto_ars for c in consultas
+            _ingreso_consulta(c, pagos_map) for c in consultas
             if c.fecha_consulta.month == mes_anterior and c.fecha_consulta.year == year_anterior
         )
 

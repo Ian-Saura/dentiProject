@@ -10,6 +10,18 @@ export interface PlanStatus {
   mensaje: string | null;
 }
 
+export interface Recibo {
+  id: number;
+  numero: string;
+  fecha: string;
+  concepto: string;
+  periodo_desde: string;
+  periodo_hasta: string;
+  monto: number;
+  moneda: 'ARS' | 'USD';
+  medio_pago: string;
+}
+
 export interface AssignPlanRequest {
   plan: 'trial' | 'premium' | 'enterprise';
   dias_duracion?: number;
@@ -33,25 +45,22 @@ export const plansService = {
     const response = await api.post(`/admin/users/${userId}/assign-plan`, planRequest);
     return response.data;
   },
+
+  // Comprobantes de pago de la suscripción del usuario actual
+  async getMyRecibos(): Promise<Recibo[]> {
+    const response = await api.get<Recibo[]>('/auth/me/recibos');
+    return response.data;
+  },
+
+  async downloadRecibo(recibo: Recibo): Promise<void> {
+    const response = await api.get(`/auth/me/recibos/${recibo.id}/pdf`, { responseType: 'blob' });
+    const url = window.URL.createObjectURL(new Blob([response.data], { type: 'application/pdf' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `Comprobante-Manny-${recibo.numero}.pdf`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.URL.revokeObjectURL(url);
+  },
 };
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-

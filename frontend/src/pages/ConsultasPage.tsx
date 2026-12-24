@@ -4,37 +4,51 @@ import { consultasService } from '@/services';
 import LoadingSpinner from '@/components/LoadingSpinner';
 import AnimatedCard from '@/components/AnimatedCard';
 import AddConsultaModal from '@/components/AddConsultaModal';
+import RegistrarPagoModal from '@/components/RegistrarPagoModal';
+import { DeudaTratamiento } from '@/types';
 import { motion } from 'framer-motion';
-import { Calendar, Filter, Plus, Search, Edit, Trash2, Sparkles } from 'lucide-react';
+import { Calendar, Filter, Plus, Search, Edit, Trash2, Sparkles, Wallet } from 'lucide-react';
 import { formatDateToDDMMYYYY } from '@/utils/dateFormat';
+import { confirmDialog } from '@/components/ConfirmDialog';
 
 const ConsultasPage: React.FC = () => {
   const [searchTerm, setSearchTerm] = useState('');
   const [showModal, setShowModal] = useState(false);
   const [editingConsulta, setEditingConsulta] = useState<any | null>(null);
+  const [pagoTratamiento, setPagoTratamiento] = useState<DeudaTratamiento | null>(null);
   const [filters, setFilters] = useState({
     mostrar_desde: 'Más recientes',
-    cantidad: '25',
+    cantidad: 'Todas',
     ordenar_por: 'Fecha (desc)',
   });
 
   const queryClient = useQueryClient();
+
+  const toLocalDateStr = (d: Date) => {
+    const year = d.getFullYear();
+    const month = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+  };
 
   const getDateRange = (filter: string) => {
     const now = new Date();
     switch (filter) {
       case 'Este mes': {
         const from = new Date(now.getFullYear(), now.getMonth(), 1);
-        return { from: from.toISOString().split('T')[0], to: now.toISOString().split('T')[0] };
+        return { from: toLocalDateStr(from), to: toLocalDateStr(now) };
       }
       case 'Último mes': {
         const from = new Date(now.getFullYear(), now.getMonth() - 1, 1);
         const to = new Date(now.getFullYear(), now.getMonth(), 0);
-        return { from: from.toISOString().split('T')[0], to: to.toISOString().split('T')[0] };
+        return { from: toLocalDateStr(from), to: toLocalDateStr(to) };
       }
       case 'Este año': {
         const from = new Date(now.getFullYear(), 0, 1);
-        return { from: from.toISOString().split('T')[0], to: now.toISOString().split('T')[0] };
+        return { from: toLocalDateStr(from), to: toLocalDateStr(now) };
+      }
+      case 'Más recientes': {
+        return {};
       }
       default:
         return {};
@@ -61,6 +75,24 @@ const ConsultasPage: React.FC = () => {
     }
   });
 
+  const openPago = (consulta: any) => {
+    if (!consulta.paciente_id && !consulta.paciente?.id) return;
+    setPagoTratamiento({
+      consulta_id: consulta.id,
+      paciente_id: consulta.paciente_id || consulta.paciente.id,
+      paciente_nombre: consulta.paciente
+        ? `${consulta.paciente.nombre} ${consulta.paciente.apellido}`
+        : '',
+      tratamiento: consulta.prestacion_usuario?.nombre_personalizado
+        || consulta.prestacion_usuario?.prestacion?.nombre
+        || 'Tratamiento',
+      fecha_consulta: consulta.fecha_consulta,
+      monto_total: consulta.monto_ars,
+      monto_abonado: consulta.monto_abonado ?? consulta.monto_ars,
+      saldo: consulta.saldo || 0,
+    });
+  };
+
   const handleEdit = (consulta: any) => {
     console.log('🔵 ConsultasPage - handleEdit called with consulta:', consulta);
     console.log('🔵 ConsultasPage - Consulta ID:', consulta.id);
@@ -69,8 +101,8 @@ const ConsultasPage: React.FC = () => {
     setShowModal(true);
   };
 
-  const handleDelete = (id: number) => {
-    if (window.confirm('¿Está seguro de que desea eliminar esta prestación?')) {
+  const handleDelete = async (id: number) => {
+    if (await confirmDialog({ title: '¿Eliminar esta prestación?', message: 'Deja de contarse en tus reportes. No se puede deshacer.', confirmLabel: 'Eliminar', tone: 'danger' })) {
       deleteMutation.mutate(id);
     }
   };
@@ -126,7 +158,7 @@ const ConsultasPage: React.FC = () => {
                 initial={{ opacity: 0, x: -20 }}
                 animate={{ opacity: 1, x: 0 }}
                 transition={{ delay: 0.2 }}
-                className="text-3xl sm:text-4xl font-black flex items-center gap-2"
+                className="text-3xl sm:text-4xl font-bold flex items-center gap-2"
               >
                 <Sparkles className="h-8 w-8 animate-pulse" />
                 Gestión de Prestaciones
@@ -142,8 +174,8 @@ const ConsultasPage: React.FC = () => {
             </div>
           </div>
           <motion.button
-            whileHover={{ scale: 1.05 }}
-            whileTap={{ scale: 0.95 }}
+            whileHover={{ scale: 1.01 }}
+            whileTap={{ scale: 0.98 }}
             onClick={() => setShowModal(true)}
             className="btn-premium flex items-center space-x-2 text-base"
           >
@@ -158,27 +190,27 @@ const ConsultasPage: React.FC = () => {
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <AnimatedCard delay={0.1}>
             <motion.div
-              whileHover={{ scale: 1.05, y: -5 }}
+              whileHover={{ y: -2 }}
               className="relative overflow-hidden rounded-2xl p-6 bg-gradient-to-br from-blue-500 via-indigo-600 to-purple-600 text-white shadow-xl"
             >
               <div className="absolute top-0 right-0 w-24 h-24 bg-white/10 rounded-full -mr-8 -mt-8 blur-xl"></div>
               <div className="relative z-10">
                 <div className="text-xs font-medium text-white/80 mb-1">Total Prestaciones</div>
-                <div className="text-4xl font-black">{consultasData?.total || 0}</div>
+                <div className="text-4xl font-bold">{consultasData?.total || 0}</div>
               </div>
             </motion.div>
           </AnimatedCard>
 
           <AnimatedCard delay={0.15}>
             <motion.div
-              whileHover={{ scale: 1.05, y: -5 }}
+              whileHover={{ y: -2 }}
               className="relative overflow-hidden rounded-2xl p-6 bg-gradient-to-br from-emerald-500 via-green-600 to-teal-600 text-white shadow-xl"
             >
               <div className="absolute top-0 right-0 w-24 h-24 bg-white/10 rounded-full -mr-8 -mt-8 blur-xl"></div>
               <div className="relative z-10">
                 <div className="text-xs font-medium text-white/80 mb-1">Ingresos Total</div>
-                <div className="text-2xl font-black">
-                  ${filteredConsultas.reduce((sum, c) => sum + c.monto_ars, 0).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                <div className="text-2xl font-bold">
+                  ${filteredConsultas.reduce((sum, c) => sum + (c.monto_abonado ?? c.monto_ars), 0).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                 </div>
               </div>
             </motion.div>
@@ -186,14 +218,14 @@ const ConsultasPage: React.FC = () => {
 
           <AnimatedCard delay={0.2}>
             <motion.div
-              whileHover={{ scale: 1.05, y: -5 }}
+              whileHover={{ y: -2 }}
               className="relative overflow-hidden rounded-2xl p-6 bg-gradient-to-br from-orange-500 via-amber-600 to-yellow-600 text-white shadow-xl"
             >
               <div className="absolute top-0 right-0 w-24 h-24 bg-white/10 rounded-full -mr-8 -mt-8 blur-xl"></div>
               <div className="relative z-10">
                 <div className="text-xs font-medium text-white/80 mb-1">Promedio</div>
-                <div className="text-2xl font-black">
-                  ${(filteredConsultas.reduce((sum, c) => sum + c.monto_ars, 0) / filteredConsultas.length).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                <div className="text-2xl font-bold">
+                  ${(filteredConsultas.reduce((sum, c) => sum + (c.monto_abonado ?? c.monto_ars), 0) / filteredConsultas.length).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                 </div>
               </div>
             </motion.div>
@@ -201,13 +233,13 @@ const ConsultasPage: React.FC = () => {
 
           <AnimatedCard delay={0.25}>
             <motion.div
-              whileHover={{ scale: 1.05, y: -5 }}
+              whileHover={{ y: -2 }}
               className="relative overflow-hidden rounded-2xl p-6 bg-gradient-to-br from-pink-500 via-rose-600 to-red-600 text-white shadow-xl"
             >
               <div className="absolute top-0 right-0 w-24 h-24 bg-white/10 rounded-full -mr-8 -mt-8 blur-xl"></div>
               <div className="relative z-10">
                 <div className="text-xs font-medium text-white/80 mb-1">Este Mes</div>
-                <div className="text-4xl font-black">
+                <div className="text-4xl font-bold">
                   {filteredConsultas.filter(c => {
                     const date = new Date(c.fecha_consulta);
                     const now = new Date();
@@ -229,7 +261,7 @@ const ConsultasPage: React.FC = () => {
                 <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-primary-500 h-5 w-5" />
                 <input
                   type="text"
-                  placeholder="🔍 Buscar por paciente o tratamiento..."
+                  placeholder="Buscar por paciente o tratamiento..."
                   className="form-input pl-10 bg-white/50 backdrop-blur-sm border-primary-200 focus:border-primary-500 focus:ring-primary-500"
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
@@ -242,10 +274,10 @@ const ConsultasPage: React.FC = () => {
                 value={filters.mostrar_desde}
                 onChange={(e) => setFilters({ ...filters, mostrar_desde: e.target.value })}
               >
-                <option>Más recientes</option>
                 <option>Este mes</option>
                 <option>Último mes</option>
                 <option>Este año</option>
+                <option>Más recientes</option>
               </select>
               <select
                 className="form-input bg-white/50 backdrop-blur-sm border-primary-200"
@@ -268,6 +300,14 @@ const ConsultasPage: React.FC = () => {
         onClose={handleCloseModal}
         editingConsulta={editingConsulta}
       />
+      {pagoTratamiento && (
+        <RegistrarPagoModal
+          isOpen={!!pagoTratamiento}
+          onClose={() => setPagoTratamiento(null)}
+          pacienteId={pagoTratamiento.paciente_id}
+          tratamiento={pagoTratamiento}
+        />
+      )}
 
       {/* Premium Results */}
       <AnimatedCard delay={0.2}>
@@ -294,6 +334,8 @@ const ConsultasPage: React.FC = () => {
                     <th>Paciente</th>
                     <th>Tratamiento</th>
                     <th>Monto</th>
+                    <th>Abonado</th>
+                    <th>Saldo</th>
                     <th>Medio de Pago</th>
                     <th>Observaciones</th>
                     <th>Estado</th>
@@ -321,6 +363,12 @@ const ConsultasPage: React.FC = () => {
                         ${consulta.monto_ars.toLocaleString('es-AR')} ARS
                       </td>
                       <td>
+                        ${(consulta.monto_abonado ?? consulta.monto_ars).toLocaleString('es-AR')}
+                      </td>
+                      <td className={(consulta.saldo || 0) > 0 ? 'font-semibold text-amber-700' : 'text-gray-500'}>
+                        ${(consulta.saldo ?? 0).toLocaleString('es-AR')}
+                      </td>
+                      <td>
                         <span className="capitalize">{consulta.medio_pago}</span>
                       </td>
                       <td>
@@ -343,9 +391,20 @@ const ConsultasPage: React.FC = () => {
                       </td>
                       <td>
                         <div className="flex gap-2">
+                          {(consulta.saldo || 0) > 0 && (
+                            <motion.button
+                              whileHover={{ scale: 1.01 }}
+                              whileTap={{ scale: 0.98 }}
+                              onClick={() => openPago(consulta)}
+                              className="flex items-center gap-1 px-3 py-1 bg-amber-50 text-amber-700 hover:bg-amber-100 rounded-lg text-sm font-medium transition-colors"
+                            >
+                              <Wallet className="h-4 w-4" />
+                              Pago
+                            </motion.button>
+                          )}
                           <motion.button
-                            whileHover={{ scale: 1.05 }}
-                            whileTap={{ scale: 0.95 }}
+                            whileHover={{ scale: 1.01 }}
+                            whileTap={{ scale: 0.98 }}
                             onClick={() => handleEdit(consulta)}
                             className="flex items-center gap-1 px-3 py-1 bg-primary-50 text-primary-700 hover:bg-primary-100 rounded-lg text-sm font-medium transition-colors"
                           >
@@ -353,8 +412,8 @@ const ConsultasPage: React.FC = () => {
                             Editar
                           </motion.button>
                           <motion.button
-                            whileHover={{ scale: 1.05 }}
-                            whileTap={{ scale: 0.95 }}
+                            whileHover={{ scale: 1.01 }}
+                            whileTap={{ scale: 0.98 }}
                             onClick={() => handleDelete(consulta.id)}
                             className="flex items-center gap-1 px-3 py-1 bg-red-50 text-red-700 hover:bg-red-100 rounded-lg text-sm font-medium transition-colors"
                           >
@@ -414,13 +473,21 @@ const ConsultasPage: React.FC = () => {
                         ${consulta.monto_ars.toLocaleString('es-AR')} ARS
                       </span>
                     </div>
+                    {(consulta.saldo || 0) > 0 && (
+                      <div className="flex justify-between">
+                        <span className="text-gray-600">Saldo:</span>
+                        <span className="font-bold text-amber-700">
+                          ${consulta.saldo?.toLocaleString('es-AR')} ARS
+                        </span>
+                      </div>
+                    )}
                     <div className="flex justify-between">
                       <span className="text-gray-600">Medio de Pago:</span>
                       <span className="capitalize text-gray-900">{consulta.medio_pago}</span>
                     </div>
                     {consulta.observaciones && (
                       <div className="flex flex-col pt-2 border-t border-gray-200">
-                        <span className="text-gray-600 mb-1">📝 Observaciones:</span>
+                        <span className="text-gray-600 mb-1">Observaciones:</span>
                         <span className="text-gray-700 text-xs">
                           {consulta.observaciones}
                         </span>
@@ -429,8 +496,18 @@ const ConsultasPage: React.FC = () => {
                   </div>
 
                   <div className="flex gap-2">
+                    {(consulta.saldo || 0) > 0 && (
+                      <motion.button
+                        whileTap={{ scale: 0.98 }}
+                        onClick={() => openPago(consulta)}
+                        className="flex-1 flex items-center justify-center gap-1 px-3 py-2 bg-amber-50 text-amber-700 rounded-lg text-sm font-medium"
+                      >
+                        <Wallet className="h-4 w-4" />
+                        Pago
+                      </motion.button>
+                    )}
                     <motion.button
-                      whileTap={{ scale: 0.95 }}
+                      whileTap={{ scale: 0.98 }}
                       onClick={() => handleEdit(consulta)}
                       className="flex-1 flex items-center justify-center gap-1 px-3 py-2 bg-primary-50 text-primary-700 hover:bg-primary-100 rounded-lg text-sm font-medium transition-colors"
                     >
@@ -438,7 +515,7 @@ const ConsultasPage: React.FC = () => {
                       Editar
                     </motion.button>
                     <motion.button
-                      whileTap={{ scale: 0.95 }}
+                      whileTap={{ scale: 0.98 }}
                       onClick={() => handleDelete(consulta.id)}
                       className="flex-1 flex items-center justify-center gap-1 px-3 py-2 bg-red-50 text-red-700 hover:bg-red-100 rounded-lg text-sm font-medium transition-colors"
                     >
@@ -462,11 +539,15 @@ const ConsultasPage: React.FC = () => {
               </div>
               <h3 className="text-xl font-bold text-gray-900 mb-2">No hay prestaciones</h3>
               <p className="text-gray-600 mb-6 max-w-sm mx-auto">
-                {searchTerm ? 'No se encontraron prestaciones con ese criterio' : 'Aún no hay prestaciones registradas'}
+                {searchTerm
+                  ? 'No se encontraron prestaciones con ese criterio'
+                  : filters.mostrar_desde !== 'Más recientes'
+                    ? 'No hay prestaciones en el período seleccionado'
+                    : 'Aún no hay prestaciones registradas'}
               </p>
               <motion.button
-                whileHover={{ scale: 1.05 }}
-                whileTap={{ scale: 0.95 }}
+                whileHover={{ scale: 1.01 }}
+                whileTap={{ scale: 0.98 }}
                 onClick={() => setShowModal(true)}
                 className="btn-premium inline-flex items-center gap-2"
               >

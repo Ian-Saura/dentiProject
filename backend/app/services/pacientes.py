@@ -132,7 +132,7 @@ class PacientesService:
         Returns:
             PacienteOut: Updated principal patient or None if error
         """
-        from app.models import Consulta
+        from app.models import Consulta, Pago, Presupuesto
         
         # Verify both patients belong to user
         principal = db.query(Paciente).filter(
@@ -148,9 +148,15 @@ class PacientesService:
         if not principal or not duplicado:
             return None
         
-        # Move all consultas from duplicate to principal
+        # Move all consultas, presupuestos and pagos from duplicate to principal
         db.query(Consulta).filter(
             Consulta.paciente_id == paciente_duplicado_id
+        ).update({"paciente_id": paciente_principal_id})
+        db.query(Presupuesto).filter(
+            Presupuesto.paciente_id == paciente_duplicado_id
+        ).update({"paciente_id": paciente_principal_id})
+        db.query(Pago).filter(
+            Pago.paciente_id == paciente_duplicado_id
         ).update({"paciente_id": paciente_principal_id})
         
         # Update principal patient with any missing data from duplicate

@@ -25,7 +25,7 @@ export default function TrialExpiredPage() {
           >
             <AlertCircle className="w-20 h-20 text-white mx-auto mb-4" />
           </motion.div>
-          <h1 className="text-4xl font-black text-white mb-2">
+          <h1 className="text-4xl font-bold text-white mb-2">
             Tu período de prueba ha finalizado
           </h1>
           <p className="text-xl text-blue-100">
@@ -46,11 +46,11 @@ export default function TrialExpiredPage() {
           </div>
 
           {/* Plan Details */}
-          <div className="bg-gradient-to-br from-blue-50 to-cyan-50 rounded-2xl p-6 mb-8 border-2 border-blue-200">
+          <div className="bg-gradient-to-br from-blue-50 to-cyan-50 rounded-2xl p-6 mb-8 border border-blue-200">
             <div className="flex items-center justify-between mb-4">
               <h3 className="text-2xl font-bold text-gray-900">Plan Premium</h3>
               <div className="text-right">
-                <div className="text-4xl font-black text-blue-600">$39.999</div>
+                <div className="text-4xl font-bold text-blue-600">$39.999</div>
                 <div className="text-sm text-gray-600">por mes</div>
               </div>
             </div>
@@ -81,7 +81,7 @@ export default function TrialExpiredPage() {
 
           {/* CTA Button */}
           <motion.button
-            whileHover={{ scale: 1.02 }}
+            whileHover={{ scale: 1.01 }}
             whileTap={{ scale: 0.98 }}
             onClick={handlePayment}
             className="w-full bg-gradient-to-r from-cyan-500 via-blue-500 to-purple-600 text-white py-5 rounded-2xl font-bold text-lg shadow-xl hover:shadow-2xl transition-all flex items-center justify-center gap-3 group"

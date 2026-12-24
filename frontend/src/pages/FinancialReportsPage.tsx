@@ -28,6 +28,8 @@ interface CashFlowData {
 
 const FinancialReportsPage: React.FC = () => {
   const [selectedPeriod, setSelectedPeriod] = useState('6months');
+  const [customFrom, setCustomFrom] = useState('');
+  const [customTo, setCustomTo] = useState('');
   const [reportType, setReportType] = useState<'pl' | 'cashflow' | 'profitability'>('pl');
   const [sortBy, setSortBy] = useState<'month' | 'ingresos' | 'utilidad' | 'margen'>('month');
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc');
@@ -53,22 +55,37 @@ const FinancialReportsPage: React.FC = () => {
 
   const isLoading = loadingConsultas || loadingCosts || loadingGastos;
 
+  const getPeriodRange = (): { start: Date | null; end: Date | null } => {
+    const now = new Date();
+    if (selectedPeriod === 'lastmonth') {
+      return {
+        start: new Date(now.getFullYear(), now.getMonth() - 1, 1),
+        end: new Date(now.getFullYear(), now.getMonth(), 0, 23, 59, 59, 999),
+      };
+    }
+    if (selectedPeriod === 'custom') {
+      return {
+        start: customFrom ? new Date(`${customFrom}T00:00:00`) : null,
+        end: customTo ? new Date(`${customTo}T23:59:59`) : null,
+      };
+    }
+    if (selectedPeriod === '3months') {
+      return { start: new Date(now.getFullYear(), now.getMonth() - 3, 1), end: null };
+    }
+    if (selectedPeriod === '6months') {
+      return { start: new Date(now.getFullYear(), now.getMonth() - 6, 1), end: null };
+    }
+    if (selectedPeriod === '12months') {
+      return { start: new Date(now.getFullYear(), now.getMonth() - 12, 1), end: null };
+    }
+    return { start: null, end: null };
+  };
+
   // Calculate monthly P&L
   const calculateMonthlyPL = (): MonthlyPL[] => {
     if (!consultasData?.data || !costAnalysis || !gastosData) return [];
 
-    // Calculate date filter based on selected period
-    const now = new Date();
-    let startDate: Date | null = null;
-    
-    if (selectedPeriod === '3months') {
-      startDate = new Date(now.getFullYear(), now.getMonth() - 3, 1);
-    } else if (selectedPeriod === '6months') {
-      startDate = new Date(now.getFullYear(), now.getMonth() - 6, 1);
-    } else if (selectedPeriod === '12months') {
-      startDate = new Date(now.getFullYear(), now.getMonth() - 12, 1);
-    }
-    // 'all' = no filter
+    const { start: startDate, end: endDate } = getPeriodRange();
 
     const monthlyData: { [key: string]: MonthlyPL } = {};
     // Calculate real monthly fixed costs from gastos fijos
@@ -80,10 +97,8 @@ const FinancialReportsPage: React.FC = () => {
     consultasData.data.forEach(consulta => {
       const date = new Date(consulta.fecha_consulta);
       
-      // Apply date filter
-      if (startDate && date < startDate) {
-        return; // Skip consultas outside the selected period
-      }
+      if (startDate && date < startDate) return;
+      if (endDate && date > endDate) return;
       
       const monthKey = `${date.getFullYear()}-${(date.getMonth() + 1).toString().padStart(2, '0')}`;
       const monthName = date.toLocaleDateString('es-ES', { year: 'numeric', month: 'long' });
@@ -101,7 +116,7 @@ const FinancialReportsPage: React.FC = () => {
         };
       }
 
-      monthlyData[monthKey].ingresos += consulta.monto_ars;
+      monthlyData[monthKey].ingresos += consulta.monto_abonado ?? consulta.monto_ars;
       monthlyData[monthKey].gastos_equipos += hourlyEquipmentCost * 1; // Assume 1 hour per consultation
       monthlyData[monthKey].consultas_count += 1;
     });
@@ -145,7 +160,13 @@ const FinancialReportsPage: React.FC = () => {
     const treatmentData: { [key: string]: any } = {};
     const hourlyRate = costAnalysis.costo_hora_ars || 28500;
 
+    const { start: startDate, end: endDate } = getPeriodRange();
+
     consultasData.data.forEach(consulta => {
+      const date = new Date(consulta.fecha_consulta);
+      if (startDate && date < startDate) return;
+      if (endDate && date > endDate) return;
+
       const treatment = consulta.prestacion_usuario?.nombre_personalizado || 'Consulta';
       
       if (!treatmentData[treatment]) {
@@ -159,7 +180,7 @@ const FinancialReportsPage: React.FC = () => {
         };
       }
 
-      treatmentData[treatment].total_revenue += consulta.monto_ars;
+      treatmentData[treatment].total_revenue += consulta.monto_abonado ?? consulta.monto_ars;
       treatmentData[treatment].total_cost += hourlyRate * 1; // Assume 1 hour per session
       treatmentData[treatment].sessions_count += 1;
     });
@@ -265,7 +286,7 @@ const FinancialReportsPage: React.FC = () => {
                 initial={{ opacity: 0, x: -20 }}
                 animate={{ opacity: 1, x: 0 }}
                 transition={{ delay: 0.2 }}
-                className="text-3xl sm:text-4xl font-black flex items-center gap-2"
+                className="text-3xl sm:text-4xl font-bold flex items-center gap-2"
               >
                 <Sparkles className="h-8 w-8 animate-pulse" />
                 Reportes Financieros
@@ -281,8 +302,8 @@ const FinancialReportsPage: React.FC = () => {
             </div>
           </div>
           <motion.button
-            whileHover={{ scale: 1.05 }}
-            whileTap={{ scale: 0.95 }}
+            whileHover={{ scale: 1.01 }}
+            whileTap={{ scale: 0.98 }}
             onClick={downloadReport}
             className="btn-premium flex items-center space-x-2"
           >
@@ -303,64 +324,100 @@ const FinancialReportsPage: React.FC = () => {
             </label>
             <div className="flex flex-wrap gap-3">
               <motion.button
-                whileHover={{ scale: 1.05 }}
-                whileTap={{ scale: 0.95 }}
+                whileHover={{ scale: 1.01 }}
+                whileTap={{ scale: 0.98 }}
                 onClick={() => setReportType('pl')}
                 className={`px-5 py-3 rounded-xl text-sm font-semibold transition-all shadow-md ${
                   reportType === 'pl' 
                     ? 'bg-gradient-dental text-white shadow-lg shadow-dental-500/30' 
-                    : 'bg-white text-gray-700 hover:bg-gray-50 border-2 border-gray-200'
+                    : 'bg-white text-gray-700 hover:bg-gray-50 border border-gray-200'
                 }`}
               >
-                📈 P&L Mensual
+                P&L Mensual
               </motion.button>
               <motion.button
-                whileHover={{ scale: 1.05 }}
-                whileTap={{ scale: 0.95 }}
+                whileHover={{ scale: 1.01 }}
+                whileTap={{ scale: 0.98 }}
                 onClick={() => setReportType('cashflow')}
                 className={`px-5 py-3 rounded-xl text-sm font-semibold transition-all shadow-md ${
                   reportType === 'cashflow' 
                     ? 'bg-gradient-dental text-white shadow-lg shadow-dental-500/30' 
-                    : 'bg-white text-gray-700 hover:bg-gray-50 border-2 border-gray-200'
+                    : 'bg-white text-gray-700 hover:bg-gray-50 border border-gray-200'
                 }`}
               >
-                💵 Flujo de Caja
+                Flujo de Caja
               </motion.button>
               <motion.button
-                whileHover={{ scale: 1.05 }}
-                whileTap={{ scale: 0.95 }}
+                whileHover={{ scale: 1.01 }}
+                whileTap={{ scale: 0.98 }}
                 onClick={() => setReportType('profitability')}
                 className={`px-5 py-3 rounded-xl text-sm font-semibold transition-all shadow-md ${
                   reportType === 'profitability' 
                     ? 'bg-gradient-dental text-white shadow-lg shadow-dental-500/30' 
-                    : 'bg-white text-gray-700 hover:bg-gray-50 border-2 border-gray-200'
+                    : 'bg-white text-gray-700 hover:bg-gray-50 border border-gray-200'
                 }`}
               >
-                🎯 Rentabilidad
+                Rentabilidad
               </motion.button>
             </div>
           </div>
-          <div className="sm:w-64">
+          <div className={selectedPeriod === 'custom' ? 'sm:w-auto' : 'sm:w-64'}>
             <label className="block text-base font-semibold text-gray-800 mb-3 flex items-center gap-2">
               <Calendar className="h-5 w-5 text-dental-500" />
               Período
             </label>
-            <div className="relative">
-              <select
-                value={selectedPeriod}
-                onChange={(e) => setSelectedPeriod(e.target.value)}
-                className="form-input w-full pl-4 pr-10 py-3 text-base font-medium bg-gradient-to-r from-white to-gray-50 border-2 border-gray-200 focus:border-dental-500 focus:ring-2 focus:ring-dental-500/20 rounded-xl shadow-md hover:shadow-lg transition-all cursor-pointer"
-              >
-                <option value="3months">📅 Últimos 3 meses</option>
-                <option value="6months">📅 Últimos 6 meses</option>
-                <option value="12months">📅 Último año</option>
-                <option value="all">📅 Todo el período</option>
-              </select>
-              <div className="absolute right-3 top-1/2 transform -translate-y-1/2 pointer-events-none">
-                <svg className="w-5 h-5 text-dental-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
-                </svg>
+            <div className="flex flex-col sm:flex-row gap-3">
+              <div className="relative sm:w-64">
+                <select
+                  value={selectedPeriod}
+                  onChange={(e) => {
+                    const value = e.target.value;
+                    setSelectedPeriod(value);
+                    if (value === 'custom' && !customFrom && !customTo) {
+                      const now = new Date();
+                      const from = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+                      const to = new Date(now.getFullYear(), now.getMonth(), 0);
+                      const iso = (d: Date) =>
+                        `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+                      setCustomFrom(iso(from));
+                      setCustomTo(iso(to));
+                    }
+                  }}
+                  className="form-input w-full pl-4 pr-10 py-3 text-base font-medium bg-gradient-to-r from-white to-gray-50 border border-gray-200 focus:border-dental-500 focus:ring-2 focus:ring-dental-500/20 rounded-xl shadow-md hover:shadow-lg transition-all cursor-pointer"
+                >
+                  <option value="lastmonth">Último mes</option>
+                  <option value="3months">Últimos 3 meses</option>
+                  <option value="6months">Últimos 6 meses</option>
+                  <option value="12months">Último año</option>
+                  <option value="all">Todo el período</option>
+                  <option value="custom">Período personalizado</option>
+                </select>
+                <div className="absolute right-3 top-1/2 transform -translate-y-1/2 pointer-events-none">
+                  <svg className="w-5 h-5 text-dental-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+                  </svg>
+                </div>
               </div>
+              {selectedPeriod === 'custom' && (
+                <div className="flex gap-2">
+                  <input
+                    type="date"
+                    value={customFrom}
+                    max={customTo || undefined}
+                    onChange={(e) => setCustomFrom(e.target.value)}
+                    aria-label="Desde"
+                    className="form-input px-3 py-3 text-sm font-medium bg-white border border-gray-200 focus:border-dental-500 rounded-xl shadow-md"
+                  />
+                  <input
+                    type="date"
+                    value={customTo}
+                    min={customFrom || undefined}
+                    onChange={(e) => setCustomTo(e.target.value)}
+                    aria-label="Hasta"
+                    className="form-input px-3 py-3 text-sm font-medium bg-white border border-gray-200 focus:border-dental-500 rounded-xl shadow-md"
+                  />
+                </div>
+              )}
             </div>
           </div>
         </div>
@@ -440,49 +497,49 @@ const FinancialReportsPage: React.FC = () => {
           {/* Instagram-Style Summary */}
           <div className="mt-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <motion.div
-              whileHover={{ scale: 1.05, y: -5 }}
+              whileHover={{ y: -2 }}
               className="relative overflow-hidden rounded-2xl p-6 bg-gradient-to-br from-emerald-500 via-green-600 to-teal-600 text-white shadow-xl"
             >
               <div className="absolute top-0 right-0 w-24 h-24 bg-white/10 rounded-full -mr-8 -mt-8 blur-xl"></div>
               <div className="relative z-10">
                 <div className="text-xs font-medium text-white/80 mb-1">Ingresos Totales</div>
-                <div className="text-2xl font-black">
+                <div className="text-2xl font-bold">
                   ${monthlyPL.reduce((sum, m) => sum + m.ingresos, 0).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                 </div>
               </div>
             </motion.div>
             <motion.div
-              whileHover={{ scale: 1.05, y: -5 }}
+              whileHover={{ y: -2 }}
               className="relative overflow-hidden rounded-2xl p-6 bg-gradient-to-br from-rose-500 via-red-600 to-pink-600 text-white shadow-xl"
             >
               <div className="absolute top-0 right-0 w-24 h-24 bg-white/10 rounded-full -mr-8 -mt-8 blur-xl"></div>
               <div className="relative z-10">
                 <div className="text-xs font-medium text-white/80 mb-1">Gastos Totales</div>
-                <div className="text-2xl font-black">
+                <div className="text-2xl font-bold">
                   ${monthlyPL.reduce((sum, m) => sum + m.gastos_fijos + m.gastos_equipos, 0).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                 </div>
               </div>
             </motion.div>
             <motion.div
-              whileHover={{ scale: 1.05, y: -5 }}
+              whileHover={{ y: -2 }}
               className="relative overflow-hidden rounded-2xl p-6 bg-gradient-to-br from-blue-500 via-indigo-600 to-purple-600 text-white shadow-xl"
             >
               <div className="absolute top-0 right-0 w-24 h-24 bg-white/10 rounded-full -mr-8 -mt-8 blur-xl"></div>
               <div className="relative z-10">
                 <div className="text-xs font-medium text-white/80 mb-1">Utilidad Total</div>
-                <div className="text-2xl font-black">
+                <div className="text-2xl font-bold">
                   ${monthlyPL.reduce((sum, m) => sum + m.utilidad_bruta, 0).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                 </div>
               </div>
             </motion.div>
             <motion.div
-              whileHover={{ scale: 1.05, y: -5 }}
+              whileHover={{ y: -2 }}
               className="relative overflow-hidden rounded-2xl p-6 bg-gradient-to-br from-purple-500 via-violet-600 to-fuchsia-600 text-white shadow-xl"
             >
               <div className="absolute top-0 right-0 w-24 h-24 bg-white/10 rounded-full -mr-8 -mt-8 blur-xl"></div>
               <div className="relative z-10">
                 <div className="text-xs font-medium text-white/80 mb-1">Margen Promedio</div>
-                <div className="text-3xl font-black">
+                <div className="text-3xl font-bold">
                   {monthlyPL.length > 0 ? 
                     (monthlyPL.reduce((sum, m) => sum + m.margen_porcentaje, 0) / monthlyPL.length).toFixed(1) : 0
                   }%
@@ -549,7 +606,7 @@ const FinancialReportsPage: React.FC = () => {
               <h3 className="text-lg font-semibold">Rentabilidad por Tratamiento</h3>
             </div>
             <div className="text-sm text-gray-600 bg-blue-50 px-4 py-2 rounded-lg border border-blue-200">
-              💡 <strong>Nota:</strong> Los costos se calculan usando el costo por hora configurado en <strong>Configuración → Parámetros</strong>
+              <strong>Nota:</strong> Los costos se calculan usando el costo por hora configurado en <strong>Configuración → Parámetros</strong>
             </div>
           </div>
           
@@ -590,7 +647,7 @@ const FinancialReportsPage: React.FC = () => {
 
           {/* Top Performers */}
           <div className="mt-6">
-            <h4 className="text-md font-semibold mb-3">🏆 Tratamientos Más Rentables</h4>
+            <h4 className="text-md font-semibold mb-3">Tratamientos Más Rentables</h4>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               {treatmentProfitability.slice(0, 3).map((treatment: any, index) => (
                 <div key={index} className="p-4 bg-gradient-to-r from-green-50 to-blue-50 rounded-lg">

@@ -10,6 +10,7 @@ import { AppModeProvider, useAppMode } from '@/contexts/AppModeContext';
 import OnboardingWrapper from '@/components/OnboardingWrapper';
 import ImpersonationBanner from '@/components/ImpersonationBanner';
 import HelpButton from '@/components/HelpButton';
+import ConfirmDialogHost from '@/components/ConfirmDialog';
 
 // Pages
 import LandingPage from '@/pages/LandingPage';
@@ -366,13 +367,22 @@ const App: React.FC = () => {
                 <ImpersonationBanner />
                 <AppRoutes />
                 <HelpButton />
+                <ConfirmDialogHost />
                 <Toaster
                   position="top-right"
                   toastOptions={{
                     duration: 4000,
                     style: {
-                      background: '#363636',
-                      color: '#fff',
+                      background: '#ffffff',
+                      color: '#0f172a',
+                      fontSize: '14px',
+                      fontWeight: 500,
+                      lineHeight: 1.45,
+                      padding: '12px 16px',
+                      borderRadius: '12px',
+                      border: '1px solid #e2e8f0',
+                      boxShadow: '0 8px 16px -6px rgba(15, 23, 42, 0.08), 0 18px 40px -12px rgba(15, 23, 42, 0.12)',
+                      maxWidth: '420px',
                     },
                     success: {
                       duration: 3000,

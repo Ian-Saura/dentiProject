@@ -35,6 +35,13 @@ services:
       - TWILIO_ACCOUNT_SID=${TWILIO_ACCOUNT_SID}
       - TWILIO_AUTH_TOKEN=${TWILIO_AUTH_TOKEN}
       - TWILIO_WHATSAPP_FROM=${TWILIO_WHATSAPP_FROM:-whatsapp:+14155238886}
+      - SMTP_HOST=${SMTP_HOST:-}
+      - SMTP_PORT=${SMTP_PORT:-587}
+      - SMTP_USER=${SMTP_USER:-}
+      - SMTP_PASSWORD=${SMTP_PASSWORD:-}
+      - EMAIL_FROM=${EMAIL_FROM:-Manny <info@manny.com.ar>}
+      - EMAIL_REPLY_TO=${EMAIL_REPLY_TO:-soporte@manny.com.ar}
+      - FRONTEND_URL=${FRONTEND_URL:-https://www.manny.com.ar}
     ports:
       - "8000:8000"
     depends_on:

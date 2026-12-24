@@ -94,7 +94,7 @@ const MannyLogo: React.FC<MannyLogoProps> = ({
       {/* Text */}
       {showText && (
         <div className="mt-2 text-center">
-          <h1 className="text-5xl font-black text-gray-900" style={{ fontFamily: 'system-ui, -apple-system, sans-serif' }}>
+          <h1 className="text-5xl font-bold text-gray-900" style={{ fontFamily: 'system-ui, -apple-system, sans-serif' }}>
             Manny
           </h1>
           <p className="text-lg text-gray-500 mt-1" style={{ fontFamily: 'system-ui, -apple-system, sans-serif', letterSpacing: '0.05em' }}>

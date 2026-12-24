@@ -4,7 +4,7 @@ import { authService } from '@/services';
 import { toast } from 'react-hot-toast';
 
 interface RegisterData {
-  username: string;
+  username?: string;
   email: string;
   password: string;
   nombre: string;
@@ -12,6 +12,12 @@ interface RegisterData {
   telefono?: string;
   especialidad: string;
 }
+
+/** Devuelve el mensaje del backend solo si es un texto legible; si no, el genérico. */
+const mensajeDeError = (error: any, generico: string): string => {
+  const detail = error?.response?.data?.detail;
+  return typeof detail === 'string' && detail.trim() ? detail : generico;
+};
 
 interface AuthContextType {
   user: User | null;
@@ -93,14 +99,11 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
       
       setUser(response.user);
       localStorage.setItem('user_info', JSON.stringify(response.user));
-      toast.success('¡Bienvenido!');
-      
-      // Check if onboarding is required
       if (response.requires_onboarding) {
-        toast('Por favor completa tu perfil', { icon: '👋' });
+        toast('Completá tu perfil para empezar.');
       }
-    } catch (error) {
-      toast.error('Error al iniciar sesión');
+    } catch (error: any) {
+      toast.error(mensajeDeError(error, 'No pudimos iniciar sesión. Probá de nuevo.'));
       throw error;
     } finally {
       setIsLoading(false);
@@ -114,15 +117,9 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
       
       setUser(response.user);
       localStorage.setItem('user_info', JSON.stringify(response.user));
-      toast.success('¡Cuenta creada exitosamente!');
-      
-      // Always requires onboarding for new users
-      if (response.requires_onboarding) {
-        toast('Bienvenido! Completa tu perfil para comenzar', { icon: '🎉' });
-      }
+      toast.success('Cuenta creada. Te mandamos un correo con los datos.');
     } catch (error: any) {
-      const errorMsg = error.response?.data?.detail || 'Error al registrar usuario';
-      toast.error(errorMsg);
+      toast.error(mensajeDeError(error, 'No pudimos crear la cuenta. Probá de nuevo.'));
       throw error;
     } finally {
       setIsLoading(false);
@@ -136,13 +133,11 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
       
       setUser(response.user);
       localStorage.setItem('user_info', JSON.stringify(response.user));
-      toast.success('¡Autenticación exitosa con Google!');
-      
       if (response.requires_onboarding) {
-        toast('Completa tu perfil para continuar', { icon: '👋' });
+        toast('Completá tu perfil para empezar.');
       }
     } catch (error) {
-      toast.error('Error al autenticar con Google');
+      toast.error('No pudimos ingresar con Google. Probá de nuevo.');
       throw error;
     } finally {
       setIsLoading(false);

@@ -12,7 +12,8 @@ from pydantic import BaseModel, EmailStr, Field, validator
 
 class UserRegister(BaseModel):
     """Schema para registro de nuevos usuarios"""
-    username: str = Field(..., min_length=3, max_length=50)
+    # Opcional: si no viene, se genera a partir del email (se puede ingresar con el email).
+    username: Optional[str] = Field(None, min_length=3, max_length=50)
     email: EmailStr
     password: str = Field(..., min_length=8, max_length=100)
     nombre: str = Field(..., min_length=1, max_length=100)

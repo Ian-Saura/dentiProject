@@ -25,7 +25,7 @@ const AccountSuspendedPage: React.FC = () => {
             <AlertTriangle className="h-12 w-12 text-red-600" />
           </motion.div>
 
-          <h1 className="text-3xl font-black text-gray-900 mb-3">
+          <h1 className="text-3xl font-bold text-gray-900 mb-3">
             Cuenta Suspendida
           </h1>
 
@@ -33,9 +33,9 @@ const AccountSuspendedPage: React.FC = () => {
             Tu período de prueba ha finalizado o tu suscripción está pendiente de pago.
           </p>
 
-          <div className="bg-blue-50 border-2 border-blue-200 rounded-xl p-6 mb-6">
+          <div className="bg-blue-50 border border-blue-200 rounded-xl p-6 mb-6">
             <h3 className="font-bold text-lg text-blue-900 mb-3">Plan Premium</h3>
-            <div className="text-4xl font-black text-blue-600 mb-2">$39.999</div>
+            <div className="text-4xl font-bold text-blue-600 mb-2">$39.999</div>
             <p className="text-sm text-blue-700 mb-4">Por mes</p>
             <ul className="text-left space-y-2 text-sm text-blue-800">
               <li className="flex items-center gap-2">
@@ -59,7 +59,7 @@ const AccountSuspendedPage: React.FC = () => {
 
           <button
             onClick={handlePayment}
-            className="w-full bg-gradient-to-r from-blue-600 to-purple-600 text-white py-4 rounded-xl font-bold text-lg hover:from-blue-700 hover:to-purple-700 transition-all transform hover:scale-105 shadow-lg flex items-center justify-center gap-2 mb-4"
+            className="w-full bg-gradient-to-r from-blue-600 to-purple-600 text-white py-4 rounded-xl font-bold text-lg hover:from-blue-700 hover:to-purple-700 transition-all transform hover:scale-[1.02] shadow-lg flex items-center justify-center gap-2 mb-4"
           >
             <CreditCard className="h-5 w-5" />
             Activar Suscripción

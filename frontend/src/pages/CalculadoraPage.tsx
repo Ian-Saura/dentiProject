@@ -74,7 +74,7 @@ const CalculadoraPage: React.FC = () => {
               initial={{ opacity: 0, x: -20 }}
               animate={{ opacity: 1, x: 0 }}
               transition={{ delay: 0.2 }}
-              className="text-3xl sm:text-4xl font-black flex items-center gap-2"
+              className="text-3xl sm:text-4xl font-bold flex items-center gap-2"
             >
               <Sparkles className="h-8 w-8 animate-pulse" />
               Calculadora Inteligente de Precios
@@ -105,7 +105,7 @@ const CalculadoraPage: React.FC = () => {
               </div>
               <div>
                 <p className="text-green-900 font-semibold text-lg">
-                  ✅ Usando el costo configurado en Parámetros
+                  Usando el costo configurado en Parámetros
                 </p>
                 <p className="text-green-700 text-2xl font-bold">
                   ${formatCurrency(costos.costo_hora_ars, 2)} ARS/hora
@@ -134,7 +134,7 @@ const CalculadoraPage: React.FC = () => {
               </label>
               <div className="relative">
                 <select 
-                  className="form-input pl-4 pr-10 py-3 text-base font-medium bg-gradient-to-r from-white to-gray-50 border-2 border-gray-200 focus:border-dental-500 focus:ring-2 focus:ring-dental-500/20 rounded-xl shadow-sm hover:shadow-md transition-all cursor-pointer"
+                  className="form-input pl-4 pr-10 py-3 text-base font-medium bg-gradient-to-r from-white to-gray-50 border border-gray-200 focus:border-dental-500 focus:ring-2 focus:ring-dental-500/20 rounded-xl shadow-sm hover:shadow-md transition-all cursor-pointer"
                   onChange={(e) => {
                     const selected = tratamientos.find(t => t.name === e.target.value);
                     if (selected) {
@@ -149,13 +149,13 @@ const CalculadoraPage: React.FC = () => {
                     }
                   }}
                 >
-                  <option value="" className="text-gray-500">✨ Selecciona un tratamiento...</option>
+                  <option value="" className="text-gray-500">Selecciona un tratamiento...</option>
                   {tratamientos.map((tratamiento) => (
                     <option key={tratamiento.name} value={tratamiento.name} className="py-2">
-                      🦷 {tratamiento.name}
+                      {tratamiento.name}
                     </option>
                   ))}
-                  <option value="personalizado" className="font-semibold">⚙️ Personalizado</option>
+                  <option value="personalizado" className="font-semibold">Personalizado</option>
                 </select>
                 <div className="absolute right-3 top-1/2 transform -translate-y-1/2 pointer-events-none">
                   <svg className="w-5 h-5 text-dental-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -174,13 +174,13 @@ const CalculadoraPage: React.FC = () => {
                 transition={{ duration: 0.3 }}
               >
                 <label className="form-label flex items-center gap-2 text-base font-semibold">
-                  ⚙️ Nombre del Tratamiento Personalizado
+                  Nombre del Tratamiento Personalizado
                 </label>
                 <input
                   type="text"
                   value={tratamientoPersonalizado}
                   onChange={(e) => setTratamientoPersonalizado(e.target.value)}
-                  className="form-input pl-4 py-3 text-base font-medium bg-gradient-to-r from-white to-gray-50 border-2 border-gray-200 focus:border-dental-500 focus:ring-2 focus:ring-dental-500/20 rounded-xl shadow-sm hover:shadow-md transition-all"
+                  className="form-input pl-4 py-3 text-base font-medium bg-gradient-to-r from-white to-gray-50 border border-gray-200 focus:border-dental-500 focus:ring-2 focus:ring-dental-500/20 rounded-xl shadow-sm hover:shadow-md transition-all"
                   placeholder="Ej: Implante dental, Ortodoncia..."
                   autoFocus
                 />
@@ -236,7 +236,7 @@ const CalculadoraPage: React.FC = () => {
                     animate={{ opacity: 1, height: 'auto', marginTop: 12 }}
                     exit={{ opacity: 0, height: 0, marginTop: 0 }}
                     transition={{ duration: 0.3 }}
-                    className="bg-gradient-to-br from-blue-50 to-indigo-50 border-2 border-blue-300 rounded-xl p-4 shadow-lg overflow-hidden"
+                    className="bg-gradient-to-br from-blue-50 to-indigo-50 border border-blue-300 rounded-xl p-4 shadow-lg overflow-hidden"
                   >
                     <div className="flex items-start gap-3 mb-3">
                       <div className="bg-blue-500 rounded-full p-2 flex-shrink-0">
@@ -244,7 +244,7 @@ const CalculadoraPage: React.FC = () => {
                       </div>
                       <div>
                         <h4 className="font-bold text-blue-900 text-base mb-1">
-                          💡 ¿Cómo calcular el costo de materiales?
+                          ¿Cómo calcular el costo de materiales?
                         </h4>
                         <p className="text-sm text-blue-800 mb-2">
                           Los costos variables son los insumos específicos de cada tratamiento: guantes, anestesia, composite, gasas, etc.
@@ -254,14 +254,14 @@ const CalculadoraPage: React.FC = () => {
                     
                     <div className="space-y-3 text-sm text-blue-900">
                       <div className="bg-white/60 rounded-lg p-3 border border-blue-200">
-                        <p className="font-semibold mb-2">📊 Fórmula base:</p>
+                        <p className="font-semibold mb-2">Fórmula base:</p>
                         <code className="block bg-blue-900 text-blue-50 px-3 py-2 rounded font-mono text-xs">
                           Costo por uso = Precio del paquete ÷ Cantidad de usos
                         </code>
                       </div>
                       
                       <div className="bg-white/60 rounded-lg p-3 border border-blue-200">
-                        <p className="font-semibold mb-2">✏️ Ejemplos prácticos:</p>
+                        <p className="font-semibold mb-2">Ejemplos prácticos:</p>
                         <ul className="space-y-1 text-xs">
                           <li>• <strong>Guantes:</strong> caja $8.000 ÷ 50 pares = <strong>$160/paciente</strong></li>
                           <li>• <strong>Anestesia:</strong> caja $15.000 ÷ 50 tubos = <strong>$300/tubo</strong></li>
@@ -271,7 +271,7 @@ const CalculadoraPage: React.FC = () => {
                       </div>
                       
                       <div className="bg-white/60 rounded-lg p-3 border border-blue-200">
-                        <p className="font-semibold mb-2">📝 Ejemplo completo - Operatoria Simple:</p>
+                        <p className="font-semibold mb-2">Ejemplo completo - Operatoria Simple:</p>
                         <div className="text-xs space-y-1">
                           <div className="flex justify-between">
                             <span>Guantes</span>
@@ -306,7 +306,7 @@ const CalculadoraPage: React.FC = () => {
                       
                       <div className="bg-yellow-100 border border-yellow-300 rounded-lg p-3">
                         <p className="text-xs text-yellow-900">
-                          <strong>💡 Tip:</strong> Si no sabés exactamente cuántos usos da un material, estimá conservadoramente. 
+                          <strong>Tip:</strong> Si no sabés exactamente cuántos usos da un material, estimá conservadoramente. 
                           Es mejor sobrestimar un poco que subestimar y perder plata.
                         </p>
                       </div>
@@ -323,14 +323,14 @@ const CalculadoraPage: React.FC = () => {
               </AnimatePresence>
               
               {/* FAQ Reference Tip */}
-              <div className="mt-3 bg-gradient-to-r from-purple-50 to-indigo-50 border-2 border-purple-200 rounded-xl p-3">
+              <div className="mt-3 bg-gradient-to-r from-purple-50 to-indigo-50 border border-purple-200 rounded-xl p-3">
                 <div className="flex items-start gap-2">
                   <div className="bg-purple-500 rounded-full p-1.5 flex-shrink-0">
                     <HelpCircle className="h-4 w-4 text-white" />
                   </div>
                   <div className="flex-1">
                     <p className="text-sm text-purple-900">
-                      <strong>💡 Recordatorio:</strong> Para calcular el costo de materiales de cada tratamiento, 
+                      <strong>Recordatorio:</strong> Para calcular el costo de materiales de cada tratamiento, 
                       consultá la guía detallada en <Link to="/faqs" className="underline font-semibold hover:text-purple-700 transition-colors">Ayuda / FAQs</Link>
                     </p>
                   </div>
@@ -341,7 +341,7 @@ const CalculadoraPage: React.FC = () => {
             {/* Note: Always uses the cost from parameters (either calculated or manual) */}
 
             <motion.button
-              whileHover={{ scale: 1.02 }}
+              whileHover={{ scale: 1.01 }}
               whileTap={{ scale: 0.98 }}
               onClick={handleCalculate}
               disabled={calculateMutation.isLoading}
@@ -374,8 +374,8 @@ const CalculadoraPage: React.FC = () => {
           {calculateMutation.data ? (
             <div className="space-y-4">
               {/* Cost breakdown summary */}
-              <div className="mb-4 p-4 bg-blue-50 border-2 border-blue-200 rounded-xl">
-                <p className="text-sm font-semibold text-blue-900 mb-2">📊 Desglose de Costos Base:</p>
+              <div className="mb-4 p-4 bg-blue-50 border border-blue-200 rounded-xl">
+                <p className="text-sm font-semibold text-blue-900 mb-2">Desglose de Costos Base:</p>
                 <div className="grid grid-cols-2 gap-2 text-sm">
                   <div className="text-blue-800">
                     <span className="font-medium">Mano de obra:</span> ${((formData.tiempo_horas * (costos?.costo_hora_ars || 29000))).toLocaleString('es-AR')}
@@ -390,11 +390,11 @@ const CalculadoraPage: React.FC = () => {
               </div>
 
               <p className="text-sm text-gray-600 mb-3">
-                💡 Los precios incluyen el margen de ganancia sobre el costo total (mano de obra + materiales)
+                Los precios incluyen el margen de ganancia sobre el costo total (mano de obra + materiales)
               </p>
 
               {calculateMutation.data.map((recomendacion, index) => {
-                const emojis = ['🟡', '🟢', '🔵', '🟣'];
+                const emojis = ['', '', '', ''];
                 
                 // Determine recommended based on user's configured margin
                 const userMargin = config?.margen_ganancia_porcentaje || 50; // Default to 50% if not configured
@@ -430,7 +430,7 @@ const CalculadoraPage: React.FC = () => {
                     initial={{ opacity: 0, x: -20 }}
                     animate={{ opacity: 1, x: 0 }}
                     transition={{ delay: index * 0.1 }}
-                    whileHover={{ scale: 1.02 }}
+                    whileHover={{ scale: 1.01 }}
                     className={`p-5 rounded-xl border-2 ${
                       isRecommended 
                         ? 'border-green-400 bg-gradient-to-r from-green-50 to-emerald-50 shadow-lg' 
@@ -495,17 +495,17 @@ const CalculadoraPage: React.FC = () => {
               Análisis Detallado de Costos
             </h3>
             <p className="text-sm text-gray-600 mb-6">
-              📝 Fórmula: <span className="font-mono font-semibold text-gray-800">(Costo Materiales + Costo Mano de Obra) × (1 + Margen)</span>
+              Fórmula: <span className="font-mono font-semibold text-gray-800">(Costo Materiales + Costo Mano de Obra) × (1 + Margen)</span>
             </p>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               <motion.div
-                whileHover={{ scale: 1.05, y: -5 }}
+                whileHover={{ y: -2 }}
                 className="relative overflow-hidden text-center p-6 bg-gradient-to-br from-blue-500 via-indigo-600 to-purple-600 text-white rounded-2xl shadow-xl"
               >
                 <div className="absolute top-0 right-0 w-20 h-20 bg-white/10 rounded-full -mr-8 -mt-8 blur-xl"></div>
                 <div className="relative z-10">
                   <div className="text-xs font-medium text-white/80 mb-1">Costo Mano de Obra</div>
-                  <div className="text-3xl font-black">
+                  <div className="text-3xl font-bold">
                     ${((formData.tiempo_horas * (costos?.costo_hora_ars || 29000))).toLocaleString('es-AR')}
                   </div>
                   <div className="text-xs text-white/70 mt-2">
@@ -514,13 +514,13 @@ const CalculadoraPage: React.FC = () => {
                 </div>
               </motion.div>
               <motion.div
-                whileHover={{ scale: 1.05, y: -5 }}
+                whileHover={{ y: -2 }}
                 className="relative overflow-hidden text-center p-6 bg-gradient-to-br from-emerald-500 via-green-600 to-teal-600 text-white rounded-2xl shadow-xl"
               >
                 <div className="absolute top-0 right-0 w-20 h-20 bg-white/10 rounded-full -mr-8 -mt-8 blur-xl"></div>
                 <div className="relative z-10">
                   <div className="text-xs font-medium text-white/80 mb-1">Costo Materiales</div>
-                  <div className="text-3xl font-black">
+                  <div className="text-3xl font-bold">
                     ${formData.costo_materiales_ars.toLocaleString('es-AR')}
                   </div>
                   <div className="text-xs text-white/70 mt-2">
@@ -529,13 +529,13 @@ const CalculadoraPage: React.FC = () => {
                 </div>
               </motion.div>
               <motion.div
-                whileHover={{ scale: 1.05, y: -5 }}
+                whileHover={{ y: -2 }}
                 className="relative overflow-hidden text-center p-6 bg-gradient-to-br from-purple-500 via-fuchsia-600 to-pink-600 text-white rounded-2xl shadow-xl"
               >
                 <div className="absolute top-0 right-0 w-20 h-20 bg-white/10 rounded-full -mr-8 -mt-8 blur-xl"></div>
                 <div className="relative z-10">
-                  <div className="text-xs font-medium text-white/80 mb-1">💰 Costo Total Base</div>
-                  <div className="text-3xl font-black">
+                  <div className="text-xs font-medium text-white/80 mb-1">Costo Total Base</div>
+                  <div className="text-3xl font-bold">
                     ${((formData.tiempo_horas * (costos?.costo_hora_ars || 29000)) + formData.costo_materiales_ars).toLocaleString('es-AR')}
                   </div>
                   <div className="text-xs text-white/70 mt-2">
@@ -544,9 +544,9 @@ const CalculadoraPage: React.FC = () => {
                 </div>
               </motion.div>
             </div>
-            <div className="mt-4 p-4 bg-yellow-50 border-2 border-yellow-200 rounded-xl">
+            <div className="mt-4 p-4 bg-yellow-50 border border-yellow-200 rounded-xl">
               <p className="text-sm text-yellow-900">
-                <span className="font-bold">⚠️ Importante:</span> El costo total base es lo mínimo que necesitas cobrar para cubrir tus gastos. 
+                <span className="font-bold">Importante:</span> El costo total base es lo mínimo que necesitas cobrar para cubrir tus gastos. 
                 Los precios recomendados arriba incluyen el margen de ganancia sobre este costo base.
               </p>
             </div>

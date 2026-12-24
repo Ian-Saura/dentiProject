@@ -9,6 +9,7 @@ import QuickTurnoModal from '../components/turnos/QuickTurnoModal';
 import ConfiguracionAvanzada from '../components/turnos/ConfiguracionAvanzada';
 import { Turno, ConfiguracionTurnos } from '../types/turnos';
 import * as turnosService from '../services/turnos';
+import { confirmDialog } from '@/components/ConfirmDialog';
 
 export default function TurnosPage() {
   const navigate = useNavigate();
@@ -54,7 +55,7 @@ export default function TurnosPage() {
       setTurnos(data);
       
       if (showToast) {
-        toast.success('✅ Turnos actualizados');
+        toast.success('Turnos actualizados');
       }
     } catch (error) {
       console.error('Error loading turnos:', error);
@@ -78,7 +79,7 @@ export default function TurnosPage() {
   };
 
   const handleCancelarTurno = async (turnoId: number) => {
-    if (!confirm('¿Está seguro de cancelar este turno?')) return;
+    if (!(await confirmDialog({ title: '¿Cancelar este turno?', message: 'El horario vuelve a quedar disponible.', confirmLabel: 'Cancelar turno', cancelLabel: 'Volver', tone: 'danger' }))) return;
 
     try {
       await turnosService.cancelarTurno(turnoId);
@@ -335,7 +336,7 @@ export default function TurnosPage() {
                     {turnoSeleccionado.creado_por_publico && (
                       <div className="bg-blue-50 border border-blue-200 rounded-lg p-3">
                         <p className="text-sm text-blue-800 font-medium">
-                          📲 Reservado por el paciente
+                          Reservado por el paciente
                         </p>
                       </div>
                     )}
@@ -532,7 +533,7 @@ function ConfiguracionModal({ configuracion, onClose, onOpenAvanzada }: { config
         activo,
         duraciones_permitidas: duraciones,
       });
-      toast.success('✅ Configuración actualizada');
+      toast.success('Configuración actualizada');
       onClose();
     } catch (error) {
       toast.error('Error al guardar configuración');
@@ -604,9 +605,9 @@ function ConfiguracionModal({ configuracion, onClose, onOpenAvanzada }: { config
             </div>
             
             {/* Opción de duración personalizada */}
-            <div className="bg-gradient-to-r from-blue-50 to-cyan-50 border-2 border-blue-200 rounded-lg p-4">
+            <div className="bg-gradient-to-r from-blue-50 to-cyan-50 border border-blue-200 rounded-lg p-4">
               <label className="block text-sm font-semibold mb-2 text-gray-900">
-                ⚙️ Duración personalizada
+                Duración personalizada
               </label>
               <div className="flex gap-2 items-center">
                 <input
@@ -617,7 +618,7 @@ function ConfiguracionModal({ configuracion, onClose, onOpenAvanzada }: { config
                   value={customDuration}
                   onChange={(e) => setCustomDuration(e.target.value ? parseInt(e.target.value) : '')}
                   placeholder="Ej: 45, 90, 120..."
-                  className="flex-1 px-3 py-2 border-2 border-blue-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                  className="flex-1 px-3 py-2 border border-blue-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
                 />
                 <button
                   type="button"
@@ -643,7 +644,7 @@ function ConfiguracionModal({ configuracion, onClose, onOpenAvanzada }: { config
               {duraciones.filter(d => d !== 30 && d !== 60).length > 0 && (
                 <div className="mt-3 flex flex-wrap gap-2">
                   {duraciones.filter(d => d !== 30 && d !== 60).map(dur => (
-                    <div key={dur} className="flex items-center gap-2 bg-white px-3 py-1 rounded-full border-2 border-blue-300">
+                    <div key={dur} className="flex items-center gap-2 bg-white px-3 py-1 rounded-full border border-blue-300">
                       <span className="text-sm font-medium">{dur} min</span>
                       <button
                         type="button"
@@ -659,7 +660,7 @@ function ConfiguracionModal({ configuracion, onClose, onOpenAvanzada }: { config
             </div>
           </div>
 
-          <div className="bg-gradient-to-r from-purple-50 to-indigo-50 border-2 border-purple-200 rounded-xl p-4">
+          <div className="bg-gradient-to-r from-purple-50 to-indigo-50 border border-purple-200 rounded-xl p-4">
             <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
               <div className="flex-1">
                 <p className="text-sm font-bold text-gray-900 mb-1 flex items-center gap-2">
@@ -685,7 +686,7 @@ function ConfiguracionModal({ configuracion, onClose, onOpenAvanzada }: { config
         <div className="border-t border-gray-200 p-4 sm:p-6 flex flex-col-reverse sm:flex-row gap-2 sm:gap-3 justify-end bg-gray-50 rounded-b-2xl">
           <button
             onClick={onClose}
-            className="px-4 py-2.5 bg-white border-2 border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 font-medium transition-colors"
+            className="px-4 py-2.5 bg-white border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 font-medium transition-colors"
             disabled={loading}
           >
             Cancelar
@@ -735,7 +736,7 @@ function LinksModal({ configuracion, onClose }: { configuracion: ConfiguracionTu
 
   const copyLink = (url: string) => {
     navigator.clipboard.writeText(url);
-    toast.success('📋 Link copiado al portapapeles');
+    toast.success('Link copiado al portapapeles');
   };
 
   return (
@@ -763,7 +764,7 @@ function LinksModal({ configuracion, onClose }: { configuracion: ConfiguracionTu
         <div className="p-4 sm:p-6">
           {!configuracion?.activo ? (
             <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-4 text-yellow-800">
-              <p className="font-semibold mb-2">⚠️ Sistema inactivo</p>
+              <p className="font-semibold mb-2">Sistema inactivo</p>
               <p className="text-sm">
                 Debe activar el sistema de turnos y configurar horarios de atención antes de compartir links.
               </p>
@@ -779,7 +780,7 @@ function LinksModal({ configuracion, onClose }: { configuracion: ConfiguracionTu
                 Comparta estos links con sus pacientes para que reserven turnos:
               </p>
               {links.map(({ duracion, url }) => (
-                <div key={duracion} className="border-2 border-gray-200 rounded-xl p-4 hover:border-purple-300 transition-colors">
+                <div key={duracion} className="border border-gray-200 rounded-xl p-4 hover:border-purple-300 transition-colors">
                   <div className="flex items-center justify-between mb-3">
                     <span className="font-bold text-gray-900 flex items-center gap-2">
                       <Clock className="w-5 h-5 text-purple-500" />
@@ -805,7 +806,7 @@ function LinksModal({ configuracion, onClose }: { configuracion: ConfiguracionTu
         <div className="border-t border-gray-200 p-4 sm:p-6 bg-gray-50 rounded-b-2xl">
           <button
             onClick={onClose}
-            className="w-full sm:w-auto px-6 py-2.5 bg-white border-2 border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 font-medium transition-colors"
+            className="w-full sm:w-auto px-6 py-2.5 bg-white border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 font-medium transition-colors"
           >
             Cerrar
           </button>

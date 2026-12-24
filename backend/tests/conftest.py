@@ -5,6 +5,7 @@ from sqlalchemy.orm import sessionmaker
 from app.core.config import get_settings
 from app.db.base import Base
 from app.db.session import get_db
+import app.models  # noqa: F401 — register all tables for create_all
 
 settings = get_settings()
 

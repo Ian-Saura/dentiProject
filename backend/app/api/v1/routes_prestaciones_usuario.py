@@ -25,6 +25,7 @@ def list_prestaciones_usuario(
     offset: int = Query(0, ge=0),
     order_by: str = Query(None),
     q: str = Query(None),
+    unicos: bool = Query(False),
 ):
     tenant = TenantContext(current_user)
     pagination = validate_pagination_params(limit, offset)
@@ -33,7 +34,7 @@ def list_prestaciones_usuario(
         filtros["q"] = q
 
     prestaciones, total = PrestacionesUsuarioService.list_prestaciones_usuario(
-        db, tenant.user_id, **pagination, order_by=order_by, filtros=filtros
+        db, tenant.user_id, **pagination, order_by=order_by, filtros=filtros, unicos=unicos
     )
 
     response.headers["X-Total-Count"] = str(total)

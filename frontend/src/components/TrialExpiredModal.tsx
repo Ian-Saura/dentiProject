@@ -35,7 +35,7 @@ const TrialExpiredModal: React.FC<TrialExpiredModalProps> = ({
           animate={{ scale: 1, opacity: 1, y: 0 }}
           exit={{ scale: 0.9, opacity: 0, y: 20 }}
           transition={{ type: "spring", damping: 25, stiffness: 300 }}
-          className="bg-white rounded-3xl shadow-2xl max-w-2xl w-full overflow-hidden border-2 border-gray-100"
+          className="bg-white rounded-3xl shadow-2xl max-w-2xl w-full overflow-hidden border border-gray-100"
         >
         {/* Close button */}
         {!isExpired && onClose && (
@@ -66,7 +66,7 @@ const TrialExpiredModal: React.FC<TrialExpiredModalProps> = ({
                   <Sparkles className="w-6 h-6 animate-pulse" />
                 </motion.div>
                 
-                <h2 className="text-3xl font-black mb-2">
+                <h2 className="text-3xl font-bold mb-2">
                   {isExpired ? 'Período de Prueba Expirado' : '¡Actualiza a Premium!'}
                 </h2>
                 
@@ -96,12 +96,12 @@ const TrialExpiredModal: React.FC<TrialExpiredModalProps> = ({
           {/* Premium Features Grid */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             {[
-              { icon: '🚀', text: 'Acceso ilimitado a todas las funcionalidades' },
-              { icon: '📊', text: 'Reportes y analytics avanzados' },
-              { icon: '💎', text: 'Soporte prioritario 24/7' },
-              { icon: '∞', text: 'Sin límites de consultas y pacientes' },
-              { icon: '🧮', text: 'Calculadora de precios inteligente' },
-              { icon: '📈', text: 'Dashboard de rentabilidad en tiempo real' },
+              { text: 'Acceso ilimitado a todas las funcionalidades' },
+              { text: 'Reportes y analytics avanzados' },
+              { text: 'Soporte prioritario 24/7' },
+              { text: 'Sin límites de consultas y pacientes' },
+              { text: 'Calculadora de precios inteligente' },
+              { text: 'Dashboard de rentabilidad en tiempo real' },
             ].map((feature, index) => (
               <motion.div
                 key={index}
@@ -110,7 +110,7 @@ const TrialExpiredModal: React.FC<TrialExpiredModalProps> = ({
                 transition={{ delay: index * 0.1 }}
                 className="flex items-start gap-3 p-3 bg-gradient-to-br from-blue-50 to-purple-50 rounded-xl border border-blue-100/50"
               >
-                <span className="text-2xl flex-shrink-0">{feature.icon}</span>
+                <Check className="h-5 w-5 text-blue-600 flex-shrink-0 mt-0.5" />
                 <span className="text-sm text-gray-700 font-medium">{feature.text}</span>
               </motion.div>
             ))}
@@ -123,20 +123,20 @@ const TrialExpiredModal: React.FC<TrialExpiredModalProps> = ({
               <h3 className="text-2xl font-bold">Plan Premium</h3>
             </div>
             <p className="text-blue-100 mb-4">Gestión profesional para tu consultorio dental</p>
-            <div className="text-4xl font-black mb-1">Contáctanos</div>
+            <div className="text-4xl font-bold mb-1">Contáctanos</div>
             <p className="text-sm text-blue-100">para conocer precios y promociones</p>
           </div>
 
           {/* Contact Methods */}
           <div className="space-y-3">
             <h3 className="font-bold text-gray-900 text-center text-lg mb-4">
-              💬 Elige cómo contactarnos
+              Elige cómo contactarnos
             </h3>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               <motion.a
-                whileHover={{ scale: 1.02 }}
+                whileHover={{ scale: 1.01 }}
                 whileTap={{ scale: 0.98 }}
-                href="mailto:contacto@mannyapp.com?subject=Quiero actualizar a Premium"
+                href="mailto:soporte@manny.com.ar?subject=Quiero actualizar a Premium"
                 className="flex items-center gap-3 p-4 bg-gradient-to-r from-blue-500 to-blue-600 hover:from-blue-600 hover:to-blue-700 rounded-xl transition-all shadow-lg text-white"
               >
                 <div className="bg-white/20 p-3 rounded-lg">
@@ -144,12 +144,12 @@ const TrialExpiredModal: React.FC<TrialExpiredModalProps> = ({
                 </div>
                 <div className="text-left">
                   <p className="font-bold text-sm">Email</p>
-                  <p className="text-xs opacity-90">contacto@mannyapp.com</p>
+                  <p className="text-xs opacity-90">soporte@manny.com.ar</p>
                 </div>
               </motion.a>
               
               <motion.a
-                whileHover={{ scale: 1.02 }}
+                whileHover={{ scale: 1.01 }}
                 whileTap={{ scale: 0.98 }}
                 href="https://wa.me/5493624105370?text=Hola!%20Quiero%20actualizar%20a%20Premium%20en%20Manny%20App"
                 target="_blank"

@@ -32,6 +32,7 @@ httpx>=0.25.0
 # Utilities
 python-dotenv>=1.0.0
 loguru>=0.7.0
+reportlab>=4.0.0
 
 # Communication
 twilio>=8.10.0

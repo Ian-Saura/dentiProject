@@ -11,6 +11,8 @@ from .consultas_utils import ConsultasUtilsService
 from .calculadora import CalculadoraService
 from .precios import PreciosService
 from .import_csv import ImportCsvService
+from .presupuestos import PresupuestosService
+from .pagos import PagosService
 
 __all__ = [
     "PacientesService",
@@ -26,4 +28,6 @@ __all__ = [
     "CalculadoraService",
     "PreciosService",
     "ImportCsvService",
+    "PresupuestosService",
+    "PagosService",
 ]

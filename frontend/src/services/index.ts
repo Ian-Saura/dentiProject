@@ -15,3 +15,5 @@ export * from './pacientes';
 export * from './equipos';
 export * from './gastos';
 export * from './prestaciones';
+export { presupuestosService } from './presupuestos';
+export { pagosService } from './pagos';

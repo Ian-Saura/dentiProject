@@ -33,8 +33,14 @@ export interface Paciente {
   alergias?: string;
   medicamentos_actuales?: string;
   observaciones_medicas?: string;
+  tratamientos_previos?: TratamientoPrevio[];
   fecha_registro: string;
   activo: boolean;
+}
+
+export interface TratamientoPrevio {
+  diente: number;
+  descripcion: string;
 }
 
 export interface PacienteCreate {
@@ -69,6 +75,9 @@ export interface Consulta {
   notas_privadas?: string;
   descuento_aplicado: number;
   fecha_creacion: string;
+  presupuesto_id?: number;
+  monto_abonado?: number;
+  saldo?: number;
   paciente?: Paciente;
   prestacion_usuario?: PrestacionUsuario;
 }
@@ -87,6 +96,8 @@ export interface ConsultaCreate {
   observaciones?: string;
   notas_privadas?: string;
   descuento_aplicado?: number;
+  presupuesto_id?: number;
+  monto_abonado?: number;
 }
 
 export interface PrestacionUsuario {
@@ -263,4 +274,107 @@ export interface PaginatedResponse<T> {
   total: number;
   page: number;
   limit: number;
+}
+
+export type CategoriaPresupuestoItem = 'material' | 'mano_obra' | 'laboratorio' | 'prestacion' | 'otro';
+export type EstadoPresupuesto = 'borrador' | 'vigente' | 'aceptado' | 'rechazado' | 'vencido';
+
+export interface PresupuestoItem {
+  id: number;
+  categoria: CategoriaPresupuestoItem | string;
+  descripcion: string;
+  cantidad: number;
+  precio_unitario: number;
+  subtotal: number;
+}
+
+export interface PresupuestoItemCreate {
+  categoria: CategoriaPresupuestoItem;
+  descripcion: string;
+  cantidad: number;
+  precio_unitario: number;
+}
+
+export interface Presupuesto {
+  id: number;
+  paciente_id: number;
+  consulta_id?: number;
+  titulo: string;
+  dias_validez: number;
+  fecha_emision: string;
+  fecha_vencimiento: string;
+  estado: EstadoPresupuesto | string;
+  observaciones?: string;
+  nombre_profesional?: string;
+  matricula_profesional?: string;
+  fecha_creacion: string;
+  total: number;
+  items: PresupuestoItem[];
+  paciente?: Paciente;
+}
+
+export interface PresupuestoCreate {
+  paciente_id: number;
+  titulo: string;
+  dias_validez: number;
+  fecha_emision?: string;
+  observaciones?: string;
+  nombre_profesional?: string;
+  matricula_profesional?: string;
+  items: PresupuestoItemCreate[];
+}
+
+export interface PresupuestoSugerencia {
+  descripcion: string;
+  categoria?: string;
+  precio_unitario?: number;
+  origen: string;
+}
+
+export interface Pago {
+  id: number;
+  paciente_id: number;
+  consulta_id?: number;
+  presupuesto_id?: number;
+  monto: number;
+  medio_pago: Consulta['medio_pago'];
+  fecha: string;
+  notas?: string;
+  fecha_creacion: string;
+}
+
+export interface PagoCreate {
+  paciente_id: number;
+  consulta_id?: number;
+  presupuesto_id?: number;
+  monto: number;
+  medio_pago: Consulta['medio_pago'];
+  fecha?: string;
+  notas?: string;
+}
+
+export interface DeudaTratamiento {
+  consulta_id: number;
+  paciente_id: number;
+  paciente_nombre: string;
+  tratamiento: string;
+  fecha_consulta: string;
+  monto_total: number;
+  monto_abonado: number;
+  saldo: number;
+}
+
+export interface DeudaPaciente {
+  paciente_id: number;
+  paciente_nombre: string;
+  saldo: number;
+  tratamientos_con_deuda: number;
+}
+
+export interface DeudaResumen {
+  total_por_cobrar: number;
+  pacientes_con_deuda: number;
+  tratamientos_con_deuda: number;
+  por_tratamiento: DeudaTratamiento[];
+  por_paciente: DeudaPaciente[];
 }

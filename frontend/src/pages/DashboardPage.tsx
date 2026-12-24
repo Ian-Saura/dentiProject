@@ -9,6 +9,7 @@ import AnimatedCard from '@/components/AnimatedCard';
 import UpgradeBanner from '../components/UpgradeBanner';
 import { motion } from 'framer-motion';
 import { formatCurrency } from '@/utils/formatNumber';
+import { saludoDelDia } from '@/utils/saludo';
 import {
   DollarSign,
   Calendar,
@@ -60,14 +61,6 @@ const DashboardPage: React.FC = () => {
     window.open('https://www.mercadopago.com.ar/subscriptions/checkout?preapproval_plan_id=e3cbe4338d4d424abb2b4b3da6d229e1', '_blank');
   };
 
-  const getEspecialidadEmoji = (especialidad: string) => {
-    const emojis = {
-      odontologia: '🦷',
-      dermatologia: '🧴',
-      kinesiologia: '🏃‍♂️',
-    };
-    return emojis[especialidad as keyof typeof emojis] || '🏥';
-  };
 
   if (isLoading) {
     return (
@@ -104,11 +97,9 @@ const DashboardPage: React.FC = () => {
               transition={{ delay: 0.2 }}
               className="flex items-center gap-2 sm:gap-3 mb-2 flex-wrap"
             >
-              <Sparkles className="h-6 w-6 sm:h-8 sm:w-8 animate-pulse" />
-              <h1 className="text-2xl sm:text-3xl md:text-4xl font-black">
-                Bienvenido, {user?.nombre}
+              <h1 className="text-2xl sm:text-3xl md:text-4xl font-bold tracking-tight">
+                {saludoDelDia()}, {user?.nombre}
               </h1>
-              <span className="text-3xl sm:text-4xl">{getEspecialidadEmoji(user?.especialidad || 'odontologia')}</span>
             </motion.div>
             <motion.p
               initial={{ opacity: 0 }}
@@ -138,7 +129,7 @@ const DashboardPage: React.FC = () => {
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <AnimatedCard delay={0.1}>
           <motion.div
-            whileHover={{ scale: 1.05, y: -8 }}
+            whileHover={{ y: -2 }}
             className="relative overflow-hidden rounded-2xl p-5 h-full bg-gradient-to-br from-emerald-500 via-green-600 to-teal-600 text-white shadow-xl"
           >
             <div className="absolute top-0 right-0 w-24 h-24 bg-white/10 rounded-full -mr-8 -mt-8 blur-xl"></div>
@@ -147,7 +138,7 @@ const DashboardPage: React.FC = () => {
                 <DollarSign className="h-5 w-5" />
               </div>
               <p className="text-white/90 text-xs font-medium mb-1">Ingresos Totales</p>
-              <p className="text-2xl font-black mb-1">
+              <p className="text-2xl font-bold mb-1">
                 ${(resumen?.ingreso_total || 0).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
               </p>
               <div className="flex items-center gap-1 text-white/80 text-xs">
@@ -160,7 +151,7 @@ const DashboardPage: React.FC = () => {
 
         <AnimatedCard delay={0.15}>
           <motion.div
-            whileHover={{ scale: 1.05, y: -8 }}
+            whileHover={{ y: -2 }}
             className="relative overflow-hidden rounded-2xl p-5 h-full bg-gradient-to-br from-blue-500 via-blue-600 to-cyan-600 text-white shadow-xl"
           >
             <div className="absolute top-0 right-0 w-24 h-24 bg-white/10 rounded-full -mr-8 -mt-8 blur-xl"></div>
@@ -169,7 +160,7 @@ const DashboardPage: React.FC = () => {
                 <Calendar className="h-5 w-5" />
               </div>
               <p className="text-white/90 text-xs font-medium mb-1">Prestaciones</p>
-              <p className="text-4xl font-black mb-1">{resumen?.total_consultas || 0}</p>
+              <p className="text-4xl font-bold mb-1">{resumen?.total_consultas || 0}</p>
               <p className="text-white/80 text-xs font-medium">prestaciones registradas</p>
             </div>
           </motion.div>
@@ -177,7 +168,7 @@ const DashboardPage: React.FC = () => {
 
         <AnimatedCard delay={0.2}>
           <motion.div
-            whileHover={{ scale: 1.05, y: -8 }}
+            whileHover={{ y: -2 }}
             className="relative overflow-hidden rounded-2xl p-5 h-full bg-gradient-to-br from-purple-500 via-pink-600 to-rose-600 text-white shadow-xl"
           >
             <div className="absolute top-0 right-0 w-24 h-24 bg-white/10 rounded-full -mr-8 -mt-8 blur-xl"></div>
@@ -186,7 +177,7 @@ const DashboardPage: React.FC = () => {
                 <TrendingUp className="h-5 w-5" />
               </div>
               <p className="text-white/90 text-xs font-medium mb-1">Promedio/Prestación</p>
-              <p className="text-2xl font-black mb-1">
+              <p className="text-2xl font-bold mb-1">
                 ${(resumen?.promedio_consulta || 0).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
               </p>
               <p className="text-white/80 text-xs font-medium">valor promedio</p>
@@ -196,7 +187,7 @@ const DashboardPage: React.FC = () => {
 
         <AnimatedCard delay={0.25}>
           <motion.div
-            whileHover={{ scale: 1.05, y: -8 }}
+            whileHover={{ y: -2 }}
             className="relative overflow-hidden rounded-2xl p-5 h-full bg-gradient-to-br from-orange-500 via-amber-600 to-yellow-600 text-white shadow-xl"
           >
             <div className="absolute top-0 right-0 w-24 h-24 bg-white/10 rounded-full -mr-8 -mt-8 blur-xl"></div>
@@ -205,7 +196,7 @@ const DashboardPage: React.FC = () => {
                 <Award className="h-5 w-5" />
               </div>
               <p className="text-white/90 text-xs font-medium mb-1">Más Popular</p>
-              <p className="text-base font-black mb-1 leading-tight truncate">{resumen?.tratamiento_popular || 'N/A'}</p>
+              <p className="text-base font-bold mb-1 leading-tight truncate">{resumen?.tratamiento_popular || 'N/A'}</p>
               <p className="text-white/80 text-xs font-medium">tratamiento top</p>
             </div>
           </motion.div>
@@ -281,8 +272,8 @@ const DashboardPage: React.FC = () => {
                 <Target className="h-6 w-6 sm:h-8 sm:w-8" />
               </div>
               <div className="flex-1 w-full">
-                <h3 className="text-xl sm:text-2xl font-black flex items-center gap-2">
-                  <Sparkles className="h-5 w-5 sm:h-6 sm:w-6 animate-pulse" />
+                <h3 className="text-xl sm:text-2xl font-bold flex items-center gap-2">
+                  <Sparkles className="h-5 w-5 sm:h-6 sm:w-6 " />
                   Punto de Equilibrio
                 </h3>
               <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3 sm:gap-4">
@@ -306,7 +297,7 @@ const DashboardPage: React.FC = () => {
                   <p className="text-xs sm:text-sm opacity-90">% Equilibrio Alcanzado</p>
                   <p className="text-xl sm:text-2xl font-bold">{((puntoEquilibrio.consultas_ultimo_mes / Math.ceil(puntoEquilibrio.consultas_necesarias_mes)) * 100).toFixed(1)}%</p>
                   <p className="text-xs opacity-75 mt-1">
-                    {puntoEquilibrio.consultas_ultimo_mes >= Math.ceil(puntoEquilibrio.consultas_necesarias_mes) ? '✅ En equilibrio' : '⚠️ Por debajo'}
+                    {puntoEquilibrio.consultas_ultimo_mes >= Math.ceil(puntoEquilibrio.consultas_necesarias_mes) ? 'En equilibrio' : 'Por debajo'}
                   </p>
                 </div>
               </div>
@@ -330,7 +321,7 @@ const DashboardPage: React.FC = () => {
               </div>
                 {puntoEquilibrio.consultas_ultimo_mes < Math.ceil(puntoEquilibrio.consultas_necesarias_mes) && (
                   <div className="mt-4 bg-white/20 rounded-lg p-3">
-                    <p className="text-xs sm:text-sm font-semibold">💡 Recomendación:</p>
+                    <p className="text-xs sm:text-sm font-semibold">Recomendación:</p>
                     <p className="text-xs sm:text-sm mt-1">
                       Necesitas {Math.ceil(puntoEquilibrio.consultas_necesarias_mes) - puntoEquilibrio.consultas_ultimo_mes} horas más 
                       este mes para alcanzar el punto de equilibrio.
@@ -357,7 +348,7 @@ const DashboardPage: React.FC = () => {
                 Los datos se actualizan automáticamente desde la base de datos. 
                 {resumen?.total_consultas === 0 && (
                   <span className="block mt-2 font-semibold text-dental-600">
-                    ✨ Comienza agregando prestaciones para ver analytics detallados.
+                    Comienza agregando prestaciones para ver analytics detallados.
                   </span>
                 )}
               </p>

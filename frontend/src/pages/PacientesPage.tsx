@@ -1,16 +1,17 @@
 import React, { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from 'react-query';
 import { useNavigate } from 'react-router-dom';
-import { pacientesService, consultasService } from '../services';
+import { pacientesService, consultasService, pagosService } from '../services';
 import LoadingSpinner from '../components/LoadingSpinner';
 import AnimatedCard from '../components/AnimatedCard';
 import { motion, AnimatePresence } from 'framer-motion';
-import { UserPlus, Search, Edit, Trash2, Users, Sparkles, X, BarChart3, ArrowUpDown, Plus, AlertCircle, CheckSquare, Square, UserX, GitMerge } from 'lucide-react';
+import { UserPlus, Search, Edit, Trash2, Users, Sparkles, X, BarChart3, ArrowUpDown, Plus, AlertCircle, CheckSquare, Square, UserX, GitMerge, FileText } from 'lucide-react';
 import MergePacientesModal from '../components/MergePacientesModal';
 import AddPacienteModal from '../components/AddPacienteModal';
 import { toast } from 'react-hot-toast';
 import { formatDateToDDMMYYYY, calculateAge } from '../utils/dateFormat';
 import { useAppMode } from '../contexts/AppModeContext';
+import { confirmDialog } from '@/components/ConfirmDialog';
 
 interface Paciente {
   id: number;
@@ -42,7 +43,7 @@ const PacientesPage: React.FC = () => {
   // Fetch patients
   const { data: pacientes, isLoading, error} = useQuery<Paciente[]>(
     'pacientes',
-    () => pacientesService.getPacientes()
+    () => pacientesService.getPacientes({ limit: 5000 })
   );
 
   // Fetch all consultas to get prestaciones count per patient
@@ -51,6 +52,16 @@ const PacientesPage: React.FC = () => {
     () => consultasService.getConsultas({ limit: 5000 }),
     { enabled: !!pacientes }
   );
+
+  const { data: deudaResumen } = useQuery('deuda-resumen', () => pagosService.getResumen());
+
+  const deudaPorPaciente = React.useMemo(() => {
+    const map: Record<number, number> = {};
+    deudaResumen?.por_paciente.forEach((item) => {
+      map[item.paciente_id] = item.saldo;
+    });
+    return map;
+  }, [deudaResumen]);
 
   // Create a map of patient ID to consultas count
   const consultasPorPaciente = React.useMemo(() => {
@@ -173,34 +184,32 @@ const PacientesPage: React.FC = () => {
     setSelectedIds(newSelected);
   };
 
-  const handleBulkDelete = () => {
+  const handleBulkDelete = async () => {
     const count = selectedIds.size;
     if (count === 0) return;
     
-    const confirmed = window.confirm(
-      `⚠️ ADVERTENCIA: Vas a ELIMINAR PERMANENTEMENTE ${count} paciente(s).\n\n` +
-      `Esto eliminará:\n` +
-      `• Todos los datos del paciente\n` +
-      `• Todas sus consultas\n` +
-      `• Todo el historial clínico\n` +
-      `• Todos los turnos asociados\n\n` +
-      `❌ Esta acción NO SE PUEDE DESHACER.\n\n` +
-      `¿Estás completamente seguro de que quieres continuar?`
-    );
+    const confirmed = await confirmDialog({
+      title: count === 1 ? '¿Eliminar 1 paciente para siempre?' : `¿Eliminar ${count} pacientes para siempre?`,
+      message:
+        'Se borran sus datos, consultas, historial clínico y turnos.\nEsta acción no se puede deshacer.',
+      confirmLabel: 'Eliminar para siempre',
+      tone: 'danger',
+    });
     
     if (confirmed) {
       bulkDeleteMutation.mutate(Array.from(selectedIds));
     }
   };
 
-  const handleBulkInactivate = () => {
+  const handleBulkInactivate = async () => {
     const count = selectedIds.size;
     if (count === 0) return;
     
-    const confirmed = window.confirm(
-      `¿Marcar ${count} paciente(s) como inactivos?\n\n` +
-      `Los pacientes inactivos no aparecerán en las búsquedas pero podrás reactivarlos después.`
-    );
+    const confirmed = await confirmDialog({
+      title: count === 1 ? '¿Marcar 1 paciente como inactivo?' : `¿Marcar ${count} pacientes como inactivos?`,
+      message: 'Dejan de aparecer en las búsquedas, pero podés reactivarlos cuando quieras.',
+      confirmLabel: 'Marcar inactivos',
+    });
     
     if (confirmed) {
       bulkInactivateMutation.mutate(Array.from(selectedIds));
@@ -212,8 +221,8 @@ const PacientesPage: React.FC = () => {
     setShowForm(true);
   };
 
-  const handleDelete = (id: number) => {
-    if (window.confirm('¿Está seguro de que desea eliminar este paciente?')) {
+  const handleDelete = async (id: number) => {
+    if (await confirmDialog({ title: '¿Eliminar este paciente?', message: 'Se borran también sus consultas y turnos. No se puede deshacer.', confirmLabel: 'Eliminar', tone: 'danger' })) {
       deleteMutation.mutate(id);
     }
   };
@@ -242,7 +251,7 @@ const PacientesPage: React.FC = () => {
                 initial={{ opacity: 0, x: -20 }}
                 animate={{ opacity: 1, x: 0 }}
                 transition={{ delay: 0.2 }}
-                className="text-3xl sm:text-4xl font-black flex items-center gap-2"
+                className="text-3xl sm:text-4xl font-bold flex items-center gap-2"
               >
                 <Sparkles className="h-8 w-8 animate-pulse" />
                 Gestión de Pacientes
@@ -259,8 +268,8 @@ const PacientesPage: React.FC = () => {
           </div>
           <div className="flex gap-3">
             <motion.button
-              whileHover={{ scale: 1.05 }}
-              whileTap={{ scale: 0.95 }}
+              whileHover={{ scale: 1.01 }}
+              whileTap={{ scale: 0.98 }}
               onClick={() => setShowMergeModal(true)}
               className="px-4 py-2 bg-purple-600 text-white rounded-xl hover:bg-purple-700 transition-all flex items-center space-x-2 text-base shadow-lg"
             >
@@ -268,8 +277,8 @@ const PacientesPage: React.FC = () => {
               <span>Fusionar Pacientes</span>
             </motion.button>
             <motion.button
-              whileHover={{ scale: 1.05 }}
-              whileTap={{ scale: 0.95 }}
+              whileHover={{ scale: 1.01 }}
+              whileTap={{ scale: 0.98 }}
               onClick={() => setShowForm(true)}
               className="btn-premium flex items-center space-x-2 text-base"
             >
@@ -296,7 +305,7 @@ const PacientesPage: React.FC = () => {
                 placeholder="Buscar por nombre, apellido, DNI, email o teléfono..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full pl-10 pr-4 py-2.5 bg-white/80 border-2 border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-dental-500 focus:border-transparent transition-all text-gray-700 placeholder-gray-400"
+                className="w-full pl-10 pr-4 py-2.5 bg-white/80 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-dental-500 focus:border-transparent transition-all text-gray-700 placeholder-gray-400"
               />
               {searchQuery && (
                 <button
@@ -313,7 +322,7 @@ const PacientesPage: React.FC = () => {
               <select
                 value={sortBy}
                 onChange={(e) => setSortBy(e.target.value as any)}
-                className="px-4 py-2.5 bg-white/80 border-2 border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-dental-500 text-gray-700"
+                className="px-4 py-2.5 bg-white/80 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-dental-500 text-gray-700"
               >
                 <option value="apellido">Apellido</option>
                 <option value="nombre">Nombre</option>
@@ -321,7 +330,7 @@ const PacientesPage: React.FC = () => {
               </select>
               <button
                 onClick={() => setSortOrder(sortOrder === 'asc' ? 'desc' : 'asc')}
-                className="px-4 py-2.5 bg-white/80 border-2 border-gray-200 rounded-xl hover:bg-dental-50 transition-colors"
+                className="px-4 py-2.5 bg-white/80 border border-gray-200 rounded-xl hover:bg-dental-50 transition-colors"
                 title={sortOrder === 'asc' ? 'Orden ascendente' : 'Orden descendente'}
               >
                 <ArrowUpDown className="h-5 w-5 text-gray-700" />
@@ -455,8 +464,8 @@ const PacientesPage: React.FC = () => {
                   Comienza agregando tu primer paciente para gestionar su historial y tratamientos
                 </p>
                 <motion.button
-                  whileHover={{ scale: 1.05 }}
-                  whileTap={{ scale: 0.95 }}
+                  whileHover={{ scale: 1.01 }}
+                  whileTap={{ scale: 0.98 }}
                   onClick={() => setShowForm(true)}
                   className="btn-premium inline-flex items-center gap-2"
                 >
@@ -563,7 +572,7 @@ const PacientesPage: React.FC = () => {
                             {formatDateToDDMMYYYY(paciente.fecha_nacimiento)}
                           </div>
                           {calculateAge(paciente.fecha_nacimiento) && (
-                            <div className="text-xl font-black text-blue-600">
+                            <div className="text-xl font-bold text-blue-600">
                               {calculateAge(paciente.fecha_nacimiento)} años
                             </div>
                           )}
@@ -575,7 +584,7 @@ const PacientesPage: React.FC = () => {
                     <div className="mb-4 p-3 bg-gradient-to-br from-green-50 to-emerald-50 rounded-xl border border-green-200">
                       <div className="flex items-center justify-between">
                         <div className="text-xs text-green-700 font-medium">Prestaciones</div>
-                        <div className="text-2xl font-black text-green-600">
+                        <div className="text-2xl font-bold text-green-600">
                           {consultasPorPaciente[paciente.id] || 0}
                         </div>
                       </div>
@@ -584,11 +593,22 @@ const PacientesPage: React.FC = () => {
                       </div>
                     </div>
 
+                    {(deudaPorPaciente[paciente.id] || 0) > 0 && (
+                      <div className="mb-4 p-3 bg-gradient-to-br from-amber-50 to-orange-50 rounded-xl border border-amber-200">
+                        <div className="flex items-center justify-between">
+                          <div className="text-xs text-amber-800 font-medium">Saldo pendiente</div>
+                          <div className="text-lg font-bold text-amber-700">
+                            ${deudaPorPaciente[paciente.id].toLocaleString('es-AR')}
+                          </div>
+                        </div>
+                      </div>
+                    )}
+
                     {/* Actions */}
-                    <div className="grid grid-cols-3 gap-2">
+                    <div className="grid grid-cols-4 gap-2">
                       <motion.button
-                        whileHover={{ scale: 1.05 }}
-                        whileTap={{ scale: 0.95 }}
+                        whileHover={{ scale: 1.01 }}
+                        whileTap={{ scale: 0.98 }}
                         onClick={() => {
                           navigate(`/${mode}/pacientes/${paciente.id}/dashboard`);
                         }}
@@ -598,8 +618,19 @@ const PacientesPage: React.FC = () => {
                         <span>Ver</span>
                       </motion.button>
                       <motion.button
-                        whileHover={{ scale: 1.05 }}
-                        whileTap={{ scale: 0.95 }}
+                        whileHover={{ scale: 1.01 }}
+                        whileTap={{ scale: 0.98 }}
+                        onClick={() => {
+                          navigate(`/${mode}/pacientes/${paciente.id}/dashboard?nuevoPresupuesto=1`);
+                        }}
+                        className="flex flex-col items-center gap-1 p-2 bg-teal-50 text-teal-700 hover:bg-teal-100 rounded-lg text-xs font-medium transition-colors"
+                      >
+                        <FileText className="h-4 w-4" />
+                        <span>Presup.</span>
+                      </motion.button>
+                      <motion.button
+                        whileHover={{ scale: 1.01 }}
+                        whileTap={{ scale: 0.98 }}
                         onClick={() => handleEdit(paciente)}
                         className="flex flex-col items-center gap-1 p-2 bg-blue-50 text-blue-700 hover:bg-blue-100 rounded-lg text-xs font-medium transition-colors"
                       >
@@ -607,8 +638,8 @@ const PacientesPage: React.FC = () => {
                         <span>Editar</span>
                       </motion.button>
                       <motion.button
-                        whileHover={{ scale: 1.05 }}
-                        whileTap={{ scale: 0.95 }}
+                        whileHover={{ scale: 1.01 }}
+                        whileTap={{ scale: 0.98 }}
                         onClick={() => handleDelete(paciente.id)}
                         disabled={deleteMutation.isLoading}
                         className="flex flex-col items-center gap-1 p-2 bg-red-50 text-red-700 hover:bg-red-100 rounded-lg text-xs font-medium transition-colors disabled:opacity-50"

@@ -22,7 +22,7 @@ export default function HelpButton() {
       <motion.button
         initial={{ scale: 0 }}
         animate={{ scale: 1 }}
-        whileHover={{ scale: 1.1 }}
+        whileHover={{ scale: 1.02 }}
         whileTap={{ scale: 0.9 }}
         onClick={() => setIsOpen(!isOpen)}
         className="fixed bottom-6 right-6 z-40 bg-gradient-to-r from-cyan-500 to-blue-600 text-white rounded-full p-4 shadow-2xl hover:shadow-cyan-500/50 transition-all"
@@ -43,7 +43,7 @@ export default function HelpButton() {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 20, scale: 0.8 }}
             transition={{ type: 'spring', stiffness: 300, damping: 25 }}
-            className="fixed bottom-24 right-6 z-40 bg-white rounded-2xl shadow-2xl border-2 border-cyan-200 overflow-hidden"
+            className="fixed bottom-24 right-6 z-40 bg-white rounded-2xl shadow-2xl border border-cyan-200 overflow-hidden"
             style={{ width: '320px' }}
           >
             {/* Header */}
@@ -62,7 +62,7 @@ export default function HelpButton() {
               {/* Botón principal de email */}
               <button
                 onClick={handleEmailSupport}
-                className="w-full bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-600 hover:to-blue-700 text-white rounded-xl p-4 flex items-start gap-3 transition-all transform hover:scale-105 shadow-lg"
+                className="w-full bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-600 hover:to-blue-700 text-white rounded-xl p-4 flex items-start gap-3 transition-all transform hover:scale-[1.02] shadow-lg"
               >
                 <Mail className="w-6 h-6 flex-shrink-0 mt-0.5" />
                 <div className="text-left">
@@ -99,7 +99,7 @@ export default function HelpButton() {
               {/* Horarios de atención */}
               <div className="text-center text-xs text-gray-500 border-t border-gray-200 pt-3">
                 <p className="font-semibold text-gray-700">
-                  ⏰ Horario de atención
+                  Horario de atención
                 </p>
                 <p className="mt-1">
                   Lunes a Viernes: 9:00 - 18:00 hs

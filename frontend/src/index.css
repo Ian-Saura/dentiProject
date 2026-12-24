@@ -2,7 +2,7 @@
 @import 'tailwindcss/components';
 @import 'tailwindcss/utilities';
 
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
 
 * {
   -webkit-font-smoothing: antialiased;
@@ -11,7 +11,43 @@
 
 body {
   font-family: 'Inter', system-ui, -apple-system, sans-serif;
-  background: linear-gradient(180deg, #f8fafc 0%, #f1f5f9 100%);
+  background: #f8fafc;
+  color: #0f172a;
+  /* Números de ancho fijo: los importes quedan alineados en tablas y tarjetas. */
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'cv11', 'ss01';
+  text-rendering: optimizeLegibility;
+}
+
+h1, h2, h3 {
+  letter-spacing: -0.02em;
+}
+
+::selection {
+  background: rgba(59, 130, 246, 0.18);
+}
+
+/* Foco visible y consistente al navegar con teclado. */
+:focus-visible {
+  outline: 2px solid #3b82f6;
+  outline-offset: 2px;
+}
+
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 
 html {
@@ -20,11 +56,12 @@ html {
 
 /* Custom scrollbar */
 ::-webkit-scrollbar {
-  width: 6px;
+  width: 8px;
+  height: 8px;
 }
 
 ::-webkit-scrollbar-track {
-  background: #f1f5f9;
+  background: transparent;
 }
 
 ::-webkit-scrollbar-thumb {
@@ -67,20 +104,45 @@ html {
 
 /* Custom button styles */
 .btn-primary {
-  @apply bg-primary-600 hover:bg-primary-700 text-white font-medium py-2 px-4 rounded-lg transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2;
+  @apply bg-primary-600 hover:bg-primary-700 text-white font-semibold py-2.5 px-4 rounded-lg shadow-sm transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed;
 }
 
 .btn-secondary {
-  @apply bg-gray-200 hover:bg-gray-300 text-gray-800 font-medium py-2 px-4 rounded-lg transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-gray-500 focus:ring-offset-2;
+  @apply bg-white hover:bg-gray-50 text-gray-700 font-medium py-2.5 px-4 rounded-lg border border-gray-200 shadow-sm transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-gray-400 focus-visible:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed;
 }
 
 .btn-danger {
-  @apply bg-red-600 hover:bg-red-700 text-white font-medium py-2 px-4 rounded-lg transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-red-500 focus:ring-offset-2;
+  @apply bg-red-600 hover:bg-red-700 text-white font-semibold py-2.5 px-4 rounded-lg shadow-sm transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500 focus-visible:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed;
+}
+
+/* Botón principal de marca: el gradiente del logo, sin efectos. */
+.btn-brand {
+  @apply inline-flex items-center justify-center gap-2 text-white font-semibold py-3 px-5 rounded-xl shadow-md transition-all duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2 disabled:opacity-60 disabled:cursor-not-allowed;
+  background-image: linear-gradient(90deg, #06b6d4 0%, #3b82f6 55%, #9333ea 100%);
+}
+
+.btn-brand:hover:not(:disabled) {
+  @apply shadow-glow;
+  filter: brightness(1.05);
 }
 
 /* Card styles */
 .card {
-  @apply bg-white rounded-lg shadow-sm border border-gray-200 p-6;
+  @apply bg-white rounded-xl shadow-sm border border-gray-200/80 p-6;
+}
+
+/* Tiras con scroll horizontal sin barra visible */
+.no-scrollbar {
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Bloque de carga: reemplaza a la ruedita cuando se conoce la forma del contenido. */
+.skeleton {
+  @apply rounded-md bg-gray-200/70 animate-pulse;
 }
 
 .card-header {
@@ -89,7 +151,7 @@ html {
 
 /* Form styles */
 .form-input {
-  @apply w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent transition-colors duration-200;
+  @apply w-full px-3.5 py-2.5 text-gray-900 bg-white border border-gray-300 rounded-lg shadow-sm placeholder:text-gray-400 focus:outline-none focus:ring-4 focus:ring-primary-500/15 focus:border-primary-500 transition-shadow duration-150;
 }
 
 .form-label {
@@ -123,8 +185,7 @@ html {
 }
 
 .dental-card {
-  @apply bg-white rounded-2xl shadow-soft border border-gray-100/50 p-6 hover:shadow-xl transition-all duration-500 hover:-translate-y-1;
-  backdrop-filter: blur(10px);
+  @apply bg-white rounded-2xl shadow-soft border border-gray-200/70 p-6 hover:shadow-lg transition-shadow duration-200;
 }
 
 /* Glassmorphism effects */
@@ -148,7 +209,7 @@ html {
 }
 
 .card-hover:hover {
-  @apply transform -translate-y-1 shadow-2xl;
+  @apply transform -translate-y-0.5 shadow-lg;
 }
 
 /* Gradient text */
@@ -208,27 +269,7 @@ html {
 
 /* Premium button styles */
 .btn-premium {
-  @apply relative overflow-hidden bg-gradient-dental text-white font-semibold py-3 px-6 rounded-xl shadow-lg hover:shadow-glow transition-all duration-300 transform hover:-translate-y-0.5;
-}
-
-.btn-premium::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: -100%;
-  width: 100%;
-  height: 100%;
-  background: linear-gradient(
-    90deg,
-    transparent,
-    rgba(255, 255, 255, 0.3),
-    transparent
-  );
-  transition: left 0.5s;
-}
-
-.btn-premium:hover::before {
-  left: 100%;
+  @apply relative overflow-hidden bg-gradient-dental text-white font-semibold py-3 px-6 rounded-xl shadow-md hover:shadow-glow transition-shadow duration-200;
 }
 
 /* Mobile optimizations */

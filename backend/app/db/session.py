@@ -9,7 +9,17 @@ from app.core.config import get_settings
 
 settings = get_settings()
 
-engine = create_engine(settings.sync_database_url, pool_pre_ping=True)
+
+def _postgres_url(url: str) -> str:
+    """SQLAlchemy reciente usa el driver psycopg (v3) para postgresql://.
+    El proyecto instala psycopg2, así que la URL tiene que nombrarlo."""
+    for prefix in ("postgresql://", "postgres://"):
+        if url.startswith(prefix):
+            return "postgresql+psycopg2://" + url[len(prefix):]
+    return url
+
+
+engine = create_engine(_postgres_url(settings.sync_database_url), pool_pre_ping=True)
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
 

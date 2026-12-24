@@ -51,14 +51,6 @@ const AnalyticalLayout: React.FC<LayoutProps> = ({ children }) => {
     navigate('/operational/turnos');
   };
 
-  const getEspecialidadEmoji = (especialidad: string) => {
-    const emojis = {
-      odontologia: '🦷',
-      dermatologia: '🧴',
-      kinesiologia: '🏃‍♂️',
-    };
-    return emojis[especialidad as keyof typeof emojis] || '🏥';
-  };
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-gray-50 via-primary-50/20 to-dental-50/20">
@@ -132,7 +124,7 @@ const AnalyticalLayout: React.FC<LayoutProps> = ({ children }) => {
               {/* Mobile switch mode & logout */}
               <div className="px-4 py-4 border-t border-white/10 space-y-2">
                 <motion.button
-                  whileHover={{ scale: 1.02 }}
+                  whileHover={{ scale: 1.01 }}
                   whileTap={{ scale: 0.98 }}
                   onClick={switchToOperational}
                   className="flex items-center space-x-3 px-4 py-3 rounded-xl text-sm font-medium bg-white/20 text-white hover:bg-white/30 w-full transition-all"
@@ -148,7 +140,7 @@ const AnalyticalLayout: React.FC<LayoutProps> = ({ children }) => {
                   className="block"
                 >
                   <motion.div
-                    whileHover={{ scale: 1.02 }}
+                    whileHover={{ scale: 1.01 }}
                     whileTap={{ scale: 0.98 }}
                     className="flex items-center space-x-3 px-4 py-3 rounded-xl text-sm font-medium text-white/80 hover:bg-white/20 hover:text-white w-full transition-all"
                   >
@@ -158,7 +150,7 @@ const AnalyticalLayout: React.FC<LayoutProps> = ({ children }) => {
                 </Link>
 
                 <motion.button
-                  whileHover={{ scale: 1.02 }}
+                  whileHover={{ scale: 1.01 }}
                   whileTap={{ scale: 0.98 }}
                   onClick={() => {
                     logout();
@@ -184,7 +176,7 @@ const AnalyticalLayout: React.FC<LayoutProps> = ({ children }) => {
               className="flex items-center space-x-2 hover:opacity-80 transition-opacity cursor-pointer"
             >
               <div className="relative">
-                <div className="absolute inset-0 bg-gradient-dental rounded-lg blur opacity-50 animate-pulse-slow"></div>
+                <div className="absolute inset-0 bg-gradient-dental rounded-lg blur opacity-50"></div>
                 <div className="relative bg-white rounded-lg p-1.5 shadow-lg">
                   <TrendingUp className="h-6 w-6 text-dental-500" />
                 </div>
@@ -196,7 +188,7 @@ const AnalyticalLayout: React.FC<LayoutProps> = ({ children }) => {
           {/* User info */}
           <div className="px-4 py-4 border-b border-gray-200/50">
             <motion.div
-              whileHover={{ scale: 1.02 }}
+              whileHover={{ scale: 1.01 }}
               className="flex items-center space-x-3 p-3 rounded-xl bg-gradient-to-r from-primary-50 to-dental-50 border border-primary-100/50"
             >
               <div className="flex-shrink-0">
@@ -206,7 +198,7 @@ const AnalyticalLayout: React.FC<LayoutProps> = ({ children }) => {
               </div>
               <div className="flex-1 min-w-0">
                 <p className="text-sm font-semibold text-gray-900 truncate">
-                  {user?.nombre} {getEspecialidadEmoji(user?.especialidad || 'odontologia')}
+                  {user?.nombre}
                 </p>
                 <p className="text-xs text-gray-600 capitalize font-medium">
                   {user?.especialidad} • <span className="text-primary-600">{user?.plan}</span>
@@ -242,7 +234,7 @@ const AnalyticalLayout: React.FC<LayoutProps> = ({ children }) => {
 
           <div className="px-4 py-4 border-t border-gray-200/50 space-y-2">
             <motion.button
-              whileHover={{ scale: 1.02 }}
+              whileHover={{ scale: 1.01 }}
               whileTap={{ scale: 0.98 }}
               onClick={switchToOperational}
               className="flex items-center space-x-3 px-4 py-3 rounded-xl text-sm font-medium text-gray-700 hover:bg-cyan-50 hover:text-cyan-600 w-full transition-all"
@@ -254,7 +246,7 @@ const AnalyticalLayout: React.FC<LayoutProps> = ({ children }) => {
 
             <Link to="/profile">
               <motion.div
-                whileHover={{ scale: 1.02 }}
+                whileHover={{ scale: 1.01 }}
                 whileTap={{ scale: 0.98 }}
                 className="flex items-center space-x-3 px-4 py-3 rounded-xl text-sm font-medium text-gray-700 hover:bg-blue-50 hover:text-blue-600 w-full transition-all"
               >
@@ -264,7 +256,7 @@ const AnalyticalLayout: React.FC<LayoutProps> = ({ children }) => {
             </Link>
 
             <motion.button
-              whileHover={{ scale: 1.02 }}
+              whileHover={{ scale: 1.01 }}
               whileTap={{ scale: 0.98 }}
               onClick={logout}
               className="flex items-center space-x-3 px-4 py-3 rounded-xl text-sm font-medium text-gray-700 hover:bg-red-50 hover:text-red-600 w-full transition-all"

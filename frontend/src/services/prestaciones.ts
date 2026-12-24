@@ -9,8 +9,12 @@ export const prestacionesService = {
   },
 
   // User prestaciones (tenanted)
-  async getPrestacionesUsuario(): Promise<PrestacionUsuario[]> {
-    const response = await api.get<PrestacionUsuario[]>('/prestaciones-usuario/');
+  async getPrestacionesUsuario(params?: {
+    limit?: number;
+    q?: string;
+    unicos?: boolean;
+  }): Promise<PrestacionUsuario[]> {
+    const response = await api.get<PrestacionUsuario[]>('/prestaciones-usuario/', { params });
     return response.data;
   },
 

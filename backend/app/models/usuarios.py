@@ -69,6 +69,8 @@ class Usuario(Base):
     turnos: Mapped[List["Turno"]] = relationship(back_populates="usuario", cascade="all, delete-orphan")
     configuracion_turnos: Mapped[Optional["ConfiguracionTurnos"]] = relationship(back_populates="usuario", uselist=False, cascade="all, delete-orphan")
     link_turnos: Mapped[List["LinkTurno"]] = relationship(back_populates="usuario", cascade="all, delete-orphan")
+    presupuestos: Mapped[List["Presupuesto"]] = relationship(back_populates="usuario", cascade="all, delete-orphan")
+    pagos: Mapped[List["Pago"]] = relationship(back_populates="usuario", cascade="all, delete-orphan")
 
 
 from app.models.roles import Role  # noqa: E402  # type: ignore  # pylint: disable=wrong-import-position

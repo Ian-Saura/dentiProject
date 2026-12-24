@@ -119,13 +119,13 @@ export default function MergePacientesModal({ isOpen, onClose }: MergePacientesM
                     placeholder="Buscar paciente..."
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    className="w-full pl-10 pr-4 py-3 border-2 border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500"
+                    className="w-full pl-10 pr-4 py-3 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500"
                   />
                 </div>
 
                 {/* Selected patients summary */}
                 {(selectedPrincipal || selectedDuplicate) && (
-                  <div className="bg-purple-50 border-2 border-purple-200 rounded-lg p-4">
+                  <div className="bg-purple-50 border border-purple-200 rounded-lg p-4">
                     <h4 className="font-semibold text-purple-900 mb-2">Pacientes Seleccionados:</h4>
                     <div className="grid grid-cols-2 gap-4">
                       <div>
@@ -149,7 +149,7 @@ export default function MergePacientesModal({ isOpen, onClose }: MergePacientesM
                 )}
 
                 {/* Instructions */}
-                <div className="bg-blue-50 border-2 border-blue-200 rounded-lg p-4">
+                <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
                   <div className="flex items-start gap-3">
                     <AlertTriangle className="h-5 w-5 text-blue-600 mt-0.5" />
                     <div className="flex-1">

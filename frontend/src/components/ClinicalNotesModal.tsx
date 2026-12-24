@@ -83,7 +83,7 @@ const ClinicalNotesModal: React.FC<ClinicalNotesModalProps> = ({
                     initial={{ opacity: 0, x: -20 }}
                     animate={{ opacity: 1, x: 0 }}
                     transition={{ delay: 0.2 }}
-                    className="text-3xl font-black mb-2"
+                    className="text-3xl font-bold mb-2"
                   >
                     {existingNote ? 'Editar' : 'Nueva'} Historia Clínica
                   </motion.h2>
@@ -136,7 +136,7 @@ const ClinicalNotesModal: React.FC<ClinicalNotesModalProps> = ({
               value={formData.diagnosis}
               onChange={(e) => setFormData({ ...formData, diagnosis: e.target.value })}
               rows={3}
-              className="w-full px-4 py-3 border-2 border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all hover:border-gray-300 text-gray-800 placeholder-gray-400"
+              className="w-full px-4 py-3 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all hover:border-gray-300 text-gray-800 placeholder-gray-400"
               placeholder="Describe el diagnóstico clínico del paciente..."
               required
             />
@@ -159,7 +159,7 @@ const ClinicalNotesModal: React.FC<ClinicalNotesModalProps> = ({
               value={formData.treatment_plan}
               onChange={(e) => setFormData({ ...formData, treatment_plan: e.target.value })}
               rows={4}
-              className="w-full px-4 py-3 border-2 border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all hover:border-gray-300 text-gray-800 placeholder-gray-400"
+              className="w-full px-4 py-3 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all hover:border-gray-300 text-gray-800 placeholder-gray-400"
               placeholder="Detalla el plan de tratamiento propuesto..."
               required
             />
@@ -181,7 +181,7 @@ const ClinicalNotesModal: React.FC<ClinicalNotesModalProps> = ({
               value={formData.notes}
               onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
               rows={5}
-              className="w-full px-4 py-3 border-2 border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent transition-all hover:border-gray-300 text-gray-800 placeholder-gray-400"
+              className="w-full px-4 py-3 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent transition-all hover:border-gray-300 text-gray-800 placeholder-gray-400"
               placeholder="Observaciones adicionales, evolución del paciente, recomendaciones..."
             />
           </motion.div>
@@ -191,7 +191,7 @@ const ClinicalNotesModal: React.FC<ClinicalNotesModalProps> = ({
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.4 }}
-            className="bg-gradient-to-r from-blue-50 to-purple-50 p-5 rounded-2xl border-2 border-blue-100"
+            className="bg-gradient-to-r from-blue-50 to-purple-50 p-5 rounded-2xl border border-blue-100"
           >
             <div className="flex items-center gap-6 text-sm">
               <div className="flex items-center gap-2 text-gray-700 font-medium">
@@ -217,7 +217,7 @@ const ClinicalNotesModal: React.FC<ClinicalNotesModalProps> = ({
             className="flex gap-4 pt-4"
           >
             <motion.button
-              whileHover={{ scale: 1.02 }}
+              whileHover={{ scale: 1.01 }}
               whileTap={{ scale: 0.98 }}
               type="submit"
               className="flex-1 bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-700 hover:to-purple-700 text-white py-4 px-6 rounded-xl transition-all font-bold flex items-center justify-center gap-2 shadow-lg"
@@ -226,11 +226,11 @@ const ClinicalNotesModal: React.FC<ClinicalNotesModalProps> = ({
               <span>{existingNote ? 'Actualizar' : 'Guardar'} Historia Clínica</span>
             </motion.button>
             <motion.button
-              whileHover={{ scale: 1.02 }}
+              whileHover={{ scale: 1.01 }}
               whileTap={{ scale: 0.98 }}
               type="button"
               onClick={handleCancel}
-              className="flex-1 bg-gray-100 hover:bg-gray-200 text-gray-700 py-4 px-6 rounded-xl transition-all font-bold border-2 border-gray-200"
+              className="flex-1 bg-gray-100 hover:bg-gray-200 text-gray-700 py-4 px-6 rounded-xl transition-all font-bold border border-gray-200"
             >
               Cancelar
             </motion.button>
@@ -250,7 +250,7 @@ const ClinicalNotesModal: React.FC<ClinicalNotesModalProps> = ({
           </h3>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             <motion.button
-              whileHover={{ scale: 1.02, y: -2 }}
+              whileHover={{ y: -2 }}
               whileTap={{ scale: 0.98 }}
               type="button"
               onClick={() => setFormData({
@@ -258,7 +258,7 @@ const ClinicalNotesModal: React.FC<ClinicalNotesModalProps> = ({
                 diagnosis: 'Caries dental',
                 treatment_plan: 'Operatoria dental con composite'
               })}
-              className="text-left p-4 bg-gradient-to-r from-blue-50 to-blue-100 hover:from-blue-100 hover:to-blue-200 rounded-xl border-2 border-blue-200 transition-all shadow-sm"
+              className="text-left p-4 bg-gradient-to-r from-blue-50 to-blue-100 hover:from-blue-100 hover:to-blue-200 rounded-xl border border-blue-200 transition-all shadow-sm"
             >
               <div className="flex items-center gap-3">
                 <div className="bg-blue-500 p-2 rounded-lg">
@@ -271,7 +271,7 @@ const ClinicalNotesModal: React.FC<ClinicalNotesModalProps> = ({
               </div>
             </motion.button>
             <motion.button
-              whileHover={{ scale: 1.02, y: -2 }}
+              whileHover={{ y: -2 }}
               whileTap={{ scale: 0.98 }}
               type="button"
               onClick={() => setFormData({
@@ -279,7 +279,7 @@ const ClinicalNotesModal: React.FC<ClinicalNotesModalProps> = ({
                 diagnosis: 'Gingivitis',
                 treatment_plan: 'Profilaxis y educación en higiene oral'
               })}
-              className="text-left p-4 bg-gradient-to-r from-green-50 to-green-100 hover:from-green-100 hover:to-green-200 rounded-xl border-2 border-green-200 transition-all shadow-sm"
+              className="text-left p-4 bg-gradient-to-r from-green-50 to-green-100 hover:from-green-100 hover:to-green-200 rounded-xl border border-green-200 transition-all shadow-sm"
             >
               <div className="flex items-center gap-3">
                 <div className="bg-green-500 p-2 rounded-lg">
@@ -292,7 +292,7 @@ const ClinicalNotesModal: React.FC<ClinicalNotesModalProps> = ({
               </div>
             </motion.button>
             <motion.button
-              whileHover={{ scale: 1.02, y: -2 }}
+              whileHover={{ y: -2 }}
               whileTap={{ scale: 0.98 }}
               type="button"
               onClick={() => setFormData({
@@ -300,7 +300,7 @@ const ClinicalNotesModal: React.FC<ClinicalNotesModalProps> = ({
                 diagnosis: 'Pulpitis irreversible',
                 treatment_plan: 'Endodoncia + corona'
               })}
-              className="text-left p-4 bg-gradient-to-r from-red-50 to-red-100 hover:from-red-100 hover:to-red-200 rounded-xl border-2 border-red-200 transition-all shadow-sm"
+              className="text-left p-4 bg-gradient-to-r from-red-50 to-red-100 hover:from-red-100 hover:to-red-200 rounded-xl border border-red-200 transition-all shadow-sm"
             >
               <div className="flex items-center gap-3">
                 <div className="bg-red-500 p-2 rounded-lg">
@@ -313,7 +313,7 @@ const ClinicalNotesModal: React.FC<ClinicalNotesModalProps> = ({
               </div>
             </motion.button>
             <motion.button
-              whileHover={{ scale: 1.02, y: -2 }}
+              whileHover={{ y: -2 }}
               whileTap={{ scale: 0.98 }}
               type="button"
               onClick={() => setFormData({
@@ -321,7 +321,7 @@ const ClinicalNotesModal: React.FC<ClinicalNotesModalProps> = ({
                 diagnosis: 'Consulta de rutina',
                 treatment_plan: 'Control y mantenimiento'
               })}
-              className="text-left p-4 bg-gradient-to-r from-gray-50 to-gray-100 hover:from-gray-100 hover:to-gray-200 rounded-xl border-2 border-gray-200 transition-all shadow-sm"
+              className="text-left p-4 bg-gradient-to-r from-gray-50 to-gray-100 hover:from-gray-100 hover:to-gray-200 rounded-xl border border-gray-200 transition-all shadow-sm"
             >
               <div className="flex items-center gap-3">
                 <div className="bg-gray-500 p-2 rounded-lg">

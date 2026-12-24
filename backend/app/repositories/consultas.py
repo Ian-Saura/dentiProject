@@ -120,11 +120,33 @@ def create_consulta(db: Session, dto: ConsultaCreate, usuario_id: int) -> Consul
     if not db.execute(prestacion_query).scalar_one_or_none():
         raise ValueError("PrestacionUsuario no pertenece al usuario")
 
-    consulta = Consulta(**dto.model_dump(), usuario_id=usuario_id)
+    data = dto.model_dump()
+    monto_abonado = data.pop("monto_abonado", None)
+    consulta = Consulta(**data, usuario_id=usuario_id)
     db.add(consulta)
+    db.flush()
+
+    if monto_abonado is None:
+        monto_abonado = float(consulta.monto_ars)
+    if monto_abonado > float(consulta.monto_ars) + 0.009:
+        db.rollback()
+        raise ValueError("El monto abonado no puede superar el total")
+
+    from datetime import date as date_cls
+    from app.models import Pago
+
+    db.add(Pago(
+        usuario_id=usuario_id,
+        paciente_id=consulta.paciente_id,
+        consulta_id=consulta.id,
+        presupuesto_id=consulta.presupuesto_id,
+        monto=monto_abonado,
+        medio_pago=consulta.medio_pago.value if hasattr(consulta.medio_pago, "value") else consulta.medio_pago,
+        fecha=consulta.fecha_consulta or date_cls.today(),
+        notas="Pago inicial",
+    ))
     db.commit()
     db.refresh(consulta)
-    # Reload with relationships
     return get_consulta(db, consulta.id, usuario_id)
 
 

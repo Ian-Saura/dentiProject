@@ -13,6 +13,9 @@ from .configuracion_usuario import ConfiguracionUsuario
 from .vistas import VPrestacionPrecio
 from .auditoria import Auditoria
 from .turnos import Turno, ConfiguracionTurnos
+from .presupuestos import Presupuesto, PresupuestoItem, EstadoPresupuesto, CategoriaPresupuestoItem
+from .pagos import Pago
+from .recibos import ReciboSuscripcion
 
 __all__ = [
     "Role",
@@ -32,4 +35,10 @@ __all__ = [
     "Auditoria",
     "Turno",
     "ConfiguracionTurnos",
+    "Presupuesto",
+    "PresupuestoItem",
+    "EstadoPresupuesto",
+    "CategoriaPresupuestoItem",
+    "Pago",
+    "ReciboSuscripcion",
 ]

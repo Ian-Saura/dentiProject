@@ -44,14 +44,6 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
     ...(isAdmin ? [{ name: 'Admin Panel', href: '/admin', icon: Shield }] : []),
   ];
 
-  const getEspecialidadEmoji = (especialidad: string) => {
-    const emojis = {
-      odontologia: '🦷',
-      dermatologia: '🧴',
-      kinesiologia: '🏃‍♂️',
-    };
-    return emojis[especialidad as keyof typeof emojis] || '🏥';
-  };
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-gray-50 via-primary-50/20 to-dental-50/20">
@@ -121,7 +113,7 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
               {/* Mobile logout button */}
               <div className="px-4 py-4 border-t border-white/10">
                 <motion.button
-                  whileHover={{ scale: 1.02 }}
+                  whileHover={{ scale: 1.01 }}
                   whileTap={{ scale: 0.98 }}
                   onClick={() => {
                     logout();
@@ -144,7 +136,7 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
           <div className="flex h-16 items-center px-6 border-b border-gray-200/50">
             <div className="flex items-center space-x-2">
               <div className="relative">
-                <div className="absolute inset-0 bg-gradient-dental rounded-lg blur opacity-50 animate-pulse-slow"></div>
+                <div className="absolute inset-0 bg-gradient-dental rounded-lg blur opacity-50"></div>
                 <div className="relative bg-white rounded-lg p-1.5 shadow-lg">
                   <Sparkles className="h-6 w-6 text-dental-500" />
                 </div>
@@ -156,7 +148,7 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
           {/* User info */}
           <div className="px-4 py-4 border-b border-gray-200/50">
             <motion.div
-              whileHover={{ scale: 1.02 }}
+              whileHover={{ scale: 1.01 }}
               className="flex items-center space-x-3 p-3 rounded-xl bg-gradient-to-r from-primary-50 to-dental-50 border border-primary-100/50"
             >
               <div className="flex-shrink-0">
@@ -166,7 +158,7 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
               </div>
               <div className="flex-1 min-w-0">
                 <p className="text-sm font-semibold text-gray-900 truncate">
-                  {user?.nombre} {getEspecialidadEmoji(user?.especialidad || 'odontologia')}
+                  {user?.nombre}
                 </p>
                 <p className="text-xs text-gray-600 capitalize font-medium">
                   {user?.especialidad} • <span className="text-primary-600">{user?.plan}</span>
@@ -202,7 +194,7 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
 
           <div className="px-4 py-4 border-t border-gray-200/50">
             <motion.button
-              whileHover={{ scale: 1.02 }}
+              whileHover={{ scale: 1.01 }}
               whileTap={{ scale: 0.98 }}
               onClick={logout}
               className="flex items-center space-x-3 px-4 py-3 rounded-xl text-sm font-medium text-gray-700 hover:bg-red-50 hover:text-red-600 w-full transition-all"

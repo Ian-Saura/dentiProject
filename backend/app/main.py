@@ -25,6 +25,8 @@ from app.api.v1.routes_import import router as import_router
 from app.api.v1.routes_precios import router as precios_router
 from app.api.v1.routes_turnos import router as turnos_router
 from app.api.v1.routes_recordatorios import router as recordatorios_router
+from app.api.v1.routes_presupuestos import router as presupuestos_router
+from app.api.v1.routes_pagos import router as pagos_router
 from app.core.config import get_settings
 from app.core.logging import RequestIdMiddleware
 from app.middleware.audit import AuditMiddleware
@@ -73,6 +75,8 @@ app.include_router(import_router, prefix=settings.api_prefix)
 app.include_router(precios_router, prefix=settings.api_prefix)
 app.include_router(turnos_router, prefix=settings.api_prefix)
 app.include_router(recordatorios_router, prefix=settings.api_prefix)
+app.include_router(presupuestos_router, prefix=settings.api_prefix)
+app.include_router(pagos_router, prefix=settings.api_prefix)
 
 
 @app.on_event("startup")
@@ -81,6 +85,31 @@ def startup_event():
     from app.db.base import Base
     from app.db.session import engine, SessionLocal
     Base.metadata.create_all(bind=engine)
+
+    # Existing DBs: create_all does not add columns to consultas
+    from sqlalchemy import text
+    try:
+        with engine.begin() as conn:
+            conn.execute(text(
+                "ALTER TABLE consultas ADD COLUMN IF NOT EXISTS presupuesto_id INTEGER "
+                "REFERENCES presupuestos(id) ON DELETE SET NULL"
+            ))
+            conn.execute(text(
+                "ALTER TABLE presupuestos ADD COLUMN IF NOT EXISTS nombre_profesional VARCHAR(200)"
+            ))
+            conn.execute(text(
+                "ALTER TABLE presupuestos ADD COLUMN IF NOT EXISTS matricula_profesional VARCHAR(80)"
+            ))
+    except Exception as e:
+        print(f"⚠️ Warning: Could not add consultas.presupuesto_id: {e}")
+
+    try:
+        with engine.begin() as conn:
+            conn.execute(text(
+                "ALTER TABLE pacientes ADD COLUMN IF NOT EXISTS tratamientos_previos JSON"
+            ))
+    except Exception as e:
+        print(f"⚠️ Warning: Could not add pacientes.tratamientos_previos: {e}")
     
     # Initialize roles and permissions
     from app.services.role_service import RoleService

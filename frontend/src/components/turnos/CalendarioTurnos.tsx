@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Calendar, Clock, User, Phone, AlertCircle, CheckCircle, XCircle, Plus } from 'lucide-react';
+import { Calendar, Clock, User, Phone, AlertCircle, CheckCircle, XCircle, Plus, Ban } from 'lucide-react';
 import { Turno } from '../../types/turnos';
 
 interface CalendarioTurnosProps {
@@ -134,7 +134,7 @@ export default function CalendarioTurnos({
           {isBlocked ? (
             <div className="absolute inset-0 flex items-center justify-center">
               <div className="bg-red-100 border border-red-300 rounded-lg px-2 py-1">
-                <span className="text-xs font-semibold text-red-700">🚫 Bloqueado</span>
+                <span className="text-xs font-semibold text-red-700">Bloqueado</span>
               </div>
             </div>
           ) : (
@@ -194,9 +194,9 @@ export default function CalendarioTurnos({
     return (
       <div className="space-y-1">
         {isDayBlockedInAgenda && (
-          <div className="bg-red-50 border-2 border-red-300 rounded-lg p-4 mb-4">
+          <div className="bg-red-50 border border-red-300 rounded-lg p-4 mb-4">
             <div className="flex items-center gap-3">
-              <div className="text-3xl">🚫</div>
+              <Ban className="h-7 w-7 text-red-500 flex-shrink-0" />
               <div>
                 <h3 className="font-bold text-red-900 text-lg">Día Bloqueado</h3>
                 <p className="text-red-700 text-sm">Este día está marcado como no disponible para turnos.</p>
@@ -238,7 +238,7 @@ export default function CalendarioTurnos({
                       </span>
                       {isCustomSlot && (
                         <span className="text-xs px-2 py-0.5 rounded bg-purple-200 text-purple-800 font-medium" title="Horario personalizado">
-                          ⏰ Custom
+                          Custom
                         </span>
                       )}
                     </div>

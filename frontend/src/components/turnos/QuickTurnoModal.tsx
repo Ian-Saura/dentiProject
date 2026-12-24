@@ -184,6 +184,15 @@ export default function QuickTurnoModal({
     onClose();
   };
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !loading) handleClose();
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  });
+
   if (!isOpen) return null;
 
   // Format fecha para mostrar
@@ -197,12 +206,17 @@ export default function QuickTurnoModal({
 
   return (
     <AnimatePresence>
-      <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 z-50">
+      <div
+        className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 z-50 overflow-y-auto"
+        onMouseDown={(e) => {
+          if (e.target === e.currentTarget && !loading) handleClose();
+        }}
+      >
         <motion.div
           initial={{ scale: 0.9, opacity: 0, y: 20 }}
           animate={{ scale: 1, opacity: 1, y: 0 }}
           exit={{ scale: 0.9, opacity: 0, y: 20 }}
-          className="bg-white rounded-2xl max-w-md w-full p-4 sm:p-6 shadow-2xl"
+          className="bg-white rounded-2xl max-w-md w-full max-h-[calc(100vh-2rem)] overflow-y-auto p-4 sm:p-6 shadow-2xl"
         >
           {/* Header */}
           <div className="flex items-center justify-between mb-4">
@@ -231,7 +245,7 @@ export default function QuickTurnoModal({
                 type="date"
                 value={fechaSeleccionada}
                 onChange={(e) => setFechaSeleccionada(e.target.value)}
-                className="w-full px-3 py-2 border-2 border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent text-sm"
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent text-sm"
                 required
               />
             </div>
@@ -243,7 +257,7 @@ export default function QuickTurnoModal({
                 type="time"
                 value={horaSeleccionada}
                 onChange={(e) => setHoraSeleccionada(e.target.value)}
-                className="w-full px-3 py-2 border-2 border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent text-sm"
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent text-sm"
                 required
               />
             </div>
@@ -262,17 +276,17 @@ export default function QuickTurnoModal({
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
                 onFocus={() => searchTerm.length >= 1 && setShowDropdown(true)}
-                className="w-full px-3 py-2 border-2 border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                 placeholder="Ej: Juan, JP, 12345678..."
                 autoFocus
               />
               <p className="text-xs text-gray-500 mt-1">
-                💡 Tip: Puedes buscar por iniciales (ej: "JP" para Juan Pérez)
+                Tip: Puedes buscar por iniciales (ej: "JP" para Juan Pérez)
               </p>
               
               {/* Dropdown de resultados */}
               {showDropdown && (
-                <div className="absolute z-10 w-full mt-1 bg-white border-2 border-gray-200 rounded-lg shadow-xl max-h-60 overflow-y-auto">
+                <div className="absolute z-10 w-full mt-1 bg-white border border-gray-200 rounded-lg shadow-xl max-h-60 overflow-y-auto">
                   {searching ? (
                     <div className="px-3 py-4 text-center text-gray-500">
                       <div className="inline-block w-5 h-5 border-2 border-blue-500 border-t-transparent rounded-full animate-spin"></div>
@@ -326,7 +340,7 @@ export default function QuickTurnoModal({
                     type="text"
                     value={nombre}
                     onChange={(e) => setNombre(e.target.value)}
-                    className="w-full px-3 py-2 border-2 border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                     placeholder="Juan"
                     required
                     disabled={!!selectedPaciente}
@@ -341,7 +355,7 @@ export default function QuickTurnoModal({
                     type="text"
                     value={apellido}
                     onChange={(e) => setApellido(e.target.value)}
-                    className="w-full px-3 py-2 border-2 border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                     placeholder="Pérez"
                     required
                     disabled={!!selectedPaciente}
@@ -357,7 +371,7 @@ export default function QuickTurnoModal({
                   type="text"
                   value={dni}
                   onChange={(e) => setDni(e.target.value)}
-                  className="w-full px-3 py-2 border-2 border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                   placeholder="12345678"
                   required
                   disabled={!!selectedPaciente}
@@ -381,7 +395,7 @@ export default function QuickTurnoModal({
                 type="tel"
                 value={telefono}
                 onChange={(e) => setTelefono(e.target.value)}
-                className="w-full px-3 py-2 border-2 border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                 placeholder="+54 9 11 1234-5678"
               />
             </div>
@@ -401,7 +415,7 @@ export default function QuickTurnoModal({
                     const val = Number(e.target.value);
                     if (val >= 5) setDuracion(val);
                   }}
-                  className="w-28 px-3 py-2 border-2 border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent text-sm font-medium"
+                  className="w-28 px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent text-sm font-medium"
                   placeholder="minutos"
                 />
                 <select
@@ -410,7 +424,7 @@ export default function QuickTurnoModal({
                     const val = Number(e.target.value);
                     if (val > 0) setDuracion(val);
                   }}
-                  className="flex-1 px-3 py-2 border-2 border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent text-sm"
+                  className="flex-1 px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent text-sm"
                 >
                   <option value="">O elige rápido...</option>
                   <option value={15}>15 min</option>
@@ -423,14 +437,14 @@ export default function QuickTurnoModal({
                 </select>
               </div>
               <p className="text-xs text-gray-500 mt-1">
-                💡 Ingresa cualquier duración o usa los atajos rápidos
+                Ingresa cualquier duración o usa los atajos rápidos
               </p>
             </div>
 
             {/* Info box */}
             <div className="bg-blue-50 border border-blue-200 rounded-lg p-3">
               <p className="text-xs sm:text-sm text-blue-800">
-                <strong>💡 Tip:</strong> Solo necesitas nombre y apellido para crear el turno rápidamente. Puedes agregar más detalles después.
+                <strong>Tip:</strong> Solo necesitas nombre y apellido para crear el turno rápidamente. Puedes agregar más detalles después.
               </p>
             </div>
 
@@ -439,7 +453,7 @@ export default function QuickTurnoModal({
               <button
                 type="button"
                 onClick={handleClose}
-                className="flex-1 px-4 py-2.5 border-2 border-gray-300 rounded-lg text-gray-700 font-medium hover:bg-gray-50 transition-colors"
+                className="flex-1 px-4 py-2.5 border border-gray-300 rounded-lg text-gray-700 font-medium hover:bg-gray-50 transition-colors"
                 disabled={loading}
               >
                 Cancelar

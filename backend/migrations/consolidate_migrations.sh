@@ -32,6 +32,7 @@ migrations=(
     "add_payment_audit_actions.sql"
     "make_password_hash_nullable.sql"
     "set_trial_dates_for_existing_users.sql"
+    "add_presupuestos_y_pagos.sql"
 )
 
 # Crear archivo consolidado

@@ -54,10 +54,16 @@ class Consulta(Base):
     
     # Hash único para detectar duplicados en importación CSV
     import_hash: Mapped[Optional[str]] = mapped_column(String(64), index=True)
+    presupuesto_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
 
     paciente: Mapped["Paciente"] = relationship(back_populates="consultas")
     prestacion_usuario: Mapped["PrestacionUsuario"] = relationship(back_populates="consultas")
     usuario: Mapped["Usuario"] = relationship(back_populates="consultas")
+    presupuesto_origen: Mapped[Optional["Presupuesto"]] = relationship(
+        back_populates="consulta",
+        foreign_keys="Presupuesto.consulta_id",
+    )
+    pagos: Mapped[List["Pago"]] = relationship(back_populates="consulta")
 
 
 from datetime import datetime  # noqa: E402

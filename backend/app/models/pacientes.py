@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import List, Optional
 
-from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Integer, String, UniqueConstraint
+from sqlalchemy import JSON, Boolean, Date, DateTime, ForeignKey, Integer, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
@@ -30,12 +30,16 @@ class Paciente(Base):
     alergias: Mapped[Optional[str]] = mapped_column(String(1000))
     medicamentos_actuales: Mapped[Optional[str]] = mapped_column(String(1000))
     observaciones_medicas: Mapped[Optional[str]] = mapped_column(String(1000))
+    # Lista de {"diente": int, "descripcion": str}: lo que el paciente ya traía en la primera visita
+    tratamientos_previos: Mapped[Optional[list]] = mapped_column(JSON, nullable=True)
     fecha_registro: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
     activo: Mapped[bool] = mapped_column(Boolean, default=True)
 
     usuario: Mapped["Usuario"] = relationship(back_populates="pacientes")
     consultas: Mapped[List["Consulta"]] = relationship(back_populates="paciente", cascade="all, delete-orphan")
     turnos: Mapped[List["Turno"]] = relationship(back_populates="paciente")
+    presupuestos: Mapped[List["Presupuesto"]] = relationship(back_populates="paciente")
+    pagos: Mapped[List["Pago"]] = relationship(back_populates="paciente")
 
 
 from app.models.usuarios import Usuario  # noqa: E402
