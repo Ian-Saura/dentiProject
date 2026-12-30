@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { ArrowLeft, CalendarPlus, Check, ChevronLeft, ChevronRight, Clock, Download, Loader2 } from 'lucide-react';
-import { toast } from 'react-hot-toast';
-import { SlotDisponible } from '../types/turnos';
+import { AlertCircle, ArrowLeft, CalendarPlus, CalendarX, Check, ChevronLeft, ChevronRight, Clock, Download, Loader2 } from 'lucide-react';
+import { SlotDisponible, Turno } from '../types/turnos';
 import * as turnosService from '../services/turnos';
 import { dateInputToISO } from '../utils/dateUtils';
+import { mensajeDeError } from '../utils/errores';
+import { confirmDialog } from '../components/ConfirmDialog';
 
 const DIAS_POR_VENTANA = 14;
 const MAX_DIAS_ADELANTE = 90;
@@ -23,6 +24,9 @@ interface LinkInfo {
 }
 
 type Paso = 'horario' | 'datos' | 'listo';
+
+/** Sin respuesta o con error del servidor: el problema es pasajero, no del enlace ni de los datos. */
+const esErrorPasajero = (error: any) => !error.response || error.response.status >= 500;
 
 /** YYYY-MM-DD en hora local (toISOString usa UTC y de noche corre el día). */
 const claveDia = (d: Date) =>
@@ -71,16 +75,24 @@ export default function ReservarTurnoPage() {
 
   const [link, setLink] = useState<LinkInfo | null>(null);
   const [linkError, setLinkError] = useState<string | null>(null);
+  const [linkErrorPasajero, setLinkErrorPasajero] = useState(false);
+  const [intentoLink, setIntentoLink] = useState(0);
   const [cargandoLink, setCargandoLink] = useState(true);
 
   const [inicioVentana, setInicioVentana] = useState(0);
   const [slotsPorDia, setSlotsPorDia] = useState<Record<string, SlotDisponible[]>>({});
   const [cargandoSlots, setCargandoSlots] = useState(false);
+  const [errorSlots, setErrorSlots] = useState<string | null>(null);
   const [diaElegido, setDiaElegido] = useState<string | null>(null);
   const [slotElegido, setSlotElegido] = useState<SlotDisponible | null>(null);
 
   const [paso, setPaso] = useState<Paso>('horario');
   const [reservando, setReservando] = useState(false);
+  const [errorReserva, setErrorReserva] = useState<string | null>(null);
+  const [horarioOcupado, setHorarioOcupado] = useState(false);
+  const [reserva, setReserva] = useState<Turno | null>(null);
+  const [cancelando, setCancelando] = useState(false);
+  const [errorCancelar, setErrorCancelar] = useState<string | null>(null);
 
   const [nombre, setNombre] = useState('');
   const [apellido, setApellido] = useState('');
@@ -101,6 +113,7 @@ export default function ReservarTurnoPage() {
     if (!token) return;
     let vigente = true;
     setCargandoLink(true);
+    setLinkError(null);
     turnosService
       .getLinkInfo(token)
       .then((info) => {
@@ -110,18 +123,21 @@ export default function ReservarTurnoPage() {
       })
       .catch((error: any) => {
         if (!vigente) return;
-        const detalle = error.response?.data?.detail;
-        setLinkError(typeof detalle === 'string' ? detalle : 'No pudimos abrir este enlace.');
+        const pasajero = esErrorPasajero(error);
+        setLinkErrorPasajero(pasajero);
+        setLinkError(pasajero ? 'No pudimos cargar la página.' : mensajeDeError(error, 'No pudimos abrir este enlace.'));
       })
       .finally(() => vigente && setCargandoLink(false));
     return () => {
       vigente = false;
     };
-  }, [token]);
+  }, [token, intentoLink]);
 
-  const cargarSlots = async (elegirPrimero: boolean) => {
-    if (!token) return;
+  /** Devuelve los horarios libres por día, o null si no se pudieron cargar. */
+  const cargarSlots = async (elegirPrimero: boolean): Promise<Record<string, SlotDisponible[]> | null> => {
+    if (!token) return null;
     setCargandoSlots(true);
+    setErrorSlots(null);
     try {
       const respuesta = await turnosService.getDisponibilidadPorToken(token, dias[0], dias[dias.length - 1]);
       const agrupados: Record<string, SlotDisponible[]> = {};
@@ -130,14 +146,22 @@ export default function ReservarTurnoPage() {
       }
       Object.values(agrupados).forEach((lista) => lista.sort((a, b) => a.hora_inicio.localeCompare(b.hora_inicio)));
       setSlotsPorDia(agrupados);
+      const primerDia = dias.find((dia) => agrupados[dia]?.length) ?? null;
       if (elegirPrimero) {
-        setDiaElegido(dias.find((dia) => agrupados[dia]?.length) ?? null);
+        setDiaElegido(primerDia);
         setSlotElegido(null);
+      } else {
+        setDiaElegido((actual) => (actual && agrupados[actual]?.length ? actual : primerDia));
       }
+      return agrupados;
     } catch (error: any) {
-      const detalle = error.response?.data?.detail;
-      toast.error(typeof detalle === 'string' ? detalle : 'No pudimos cargar los horarios. Probá de nuevo.');
+      setErrorSlots(
+        esErrorPasajero(error)
+          ? 'Revisá tu conexión y probá de nuevo.'
+          : mensajeDeError(error, 'Probá de nuevo en unos minutos.')
+      );
       setSlotsPorDia({});
+      return null;
     } finally {
       setCargandoSlots(false);
     }
@@ -154,10 +178,11 @@ export default function ReservarTurnoPage() {
   const hayAlgunHorario = dias.some((dia) => slotsPorDia[dia]?.length);
 
   const reservar = async () => {
-    if (!slotElegido || !token) return;
+    if (!slotElegido || !token || horarioOcupado) return;
     setReservando(true);
+    setErrorReserva(null);
     try {
-      await turnosService.reservarTurnoConToken(token, {
+      const turno = await turnosService.reservarTurnoConToken(token, {
         fecha: dateInputToISO(slotElegido.fecha) || slotElegido.fecha,
         hora_inicio: slotElegido.hora_inicio,
         duracion_minutos: duracion,
@@ -168,18 +193,73 @@ export default function ReservarTurnoPage() {
         email_paciente: email.trim() || undefined,
         motivo_consulta: motivo.trim() || undefined,
       });
+      setReserva(turno);
       setPaso('listo');
       window.scrollTo({ top: 0 });
     } catch (error: any) {
-      const detalle = error.response?.data?.detail;
-      toast.error(typeof detalle === 'string' ? detalle : 'No pudimos reservar el turno. Probá con otro horario.');
-      // Puede que alguien haya tomado el horario: se actualiza la disponibilidad.
-      setPaso('horario');
-      setSlotElegido(null);
-      cargarSlots(false);
+      if (esErrorPasajero(error)) {
+        setErrorReserva('No pudimos confirmar la reserva. Revisá tu conexión y probá de nuevo: tus datos siguen acá.');
+        return;
+      }
+      // Puede que alguien haya tomado el horario mientras tanto: se comprueba con la disponibilidad actual.
+      if (error.response.status === 400 || error.response.status === 409) {
+        const libres = await cargarSlots(false);
+        if (libres && !libres[slotElegido.fecha]?.some((slot) => slot.hora_inicio === slotElegido.hora_inicio)) {
+          setHorarioOcupado(true);
+          setErrorReserva('Ese horario ya no está disponible. Elegí otro: tus datos quedan guardados.');
+          return;
+        }
+      }
+      setErrorReserva(mensajeDeError(error, 'No pudimos reservar el turno. Probá de nuevo.'));
     } finally {
       setReservando(false);
     }
+  };
+
+  const volverAHorarios = () => {
+    if (horarioOcupado) {
+      setSlotElegido(null);
+      setHorarioOcupado(false);
+    }
+    setErrorReserva(null);
+    setPaso('horario');
+    window.scrollTo({ top: 0 });
+  };
+
+  const cancelarReserva = async () => {
+    if (!reserva?.token_reserva) return;
+    if (
+      !(await confirmDialog({
+        title: '¿Cancelar tu turno?',
+        message: 'El horario queda libre para otra persona.',
+        confirmLabel: 'Cancelar turno',
+        cancelLabel: 'Volver',
+        tone: 'danger',
+      }))
+    ) {
+      return;
+    }
+    setCancelando(true);
+    setErrorCancelar(null);
+    try {
+      setReserva(await turnosService.cancelarTurnoPublico(reserva.token_reserva));
+      window.scrollTo({ top: 0 });
+    } catch (error: any) {
+      setErrorCancelar(
+        esErrorPasajero(error)
+          ? 'No pudimos cancelar el turno. Revisá tu conexión y probá de nuevo.'
+          : mensajeDeError(error, 'No pudimos cancelar el turno. Avisale al consultorio.')
+      );
+    } finally {
+      setCancelando(false);
+    }
+  };
+
+  const reservarOtro = () => {
+    setReserva(null);
+    setPaso('horario');
+    cargarSlots(true);
+    window.scrollTo({ top: 0 });
   };
 
   const tituloEvento = `Turno con ${link?.nombre_profesional ?? 'tu profesional'}`;
@@ -256,10 +336,21 @@ export default function ReservarTurnoPage() {
           <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-slate-100 text-slate-400">
             <Clock className="h-6 w-6" />
           </div>
-          <h1 className="mt-4 text-xl font-semibold tracking-tight text-slate-900">Este enlace no está disponible</h1>
-          <p className="mt-2 text-sm leading-relaxed text-slate-600">
-            {conPunto(linkError ?? 'No pudimos abrir este enlace')} Pedile al consultorio un enlace nuevo para reservar tu turno.
-          </p>
+          <h1 className="mt-4 text-xl font-semibold tracking-tight text-slate-900">
+            {linkErrorPasajero ? 'No pudimos cargar la página' : 'Este enlace no está disponible'}
+          </h1>
+          {linkErrorPasajero ? (
+            <>
+              <p className="mt-2 text-sm leading-relaxed text-slate-600">Revisá tu conexión a internet y probá de nuevo.</p>
+              <button type="button" onClick={() => setIntentoLink((n) => n + 1)} className="btn-secondary mt-5">
+                Reintentar
+              </button>
+            </>
+          ) : (
+            <p className="mt-2 text-sm leading-relaxed text-slate-600">
+              {conPunto(linkError ?? 'No pudimos abrir este enlace')} Pedile al consultorio un enlace nuevo para reservar tu turno.
+            </p>
+          )}
         </div>
         {pie}
       </div>
@@ -379,6 +470,14 @@ export default function ReservarTurnoPage() {
               <div key={i} className="skeleton h-10 !rounded-lg" />
             ))}
           </div>
+        ) : errorSlots ? (
+          <div role="alert" className="rounded-xl bg-red-50 px-4 py-8 text-center">
+            <p className="text-sm font-medium text-red-900">No pudimos cargar los horarios</p>
+            <p className="mt-1 text-sm text-red-700">{errorSlots}</p>
+            <button type="button" onClick={() => cargarSlots(!slotElegido)} className="btn-secondary mt-4">
+              Reintentar
+            </button>
+          </div>
         ) : !hayAlgunHorario ? (
           <div className="rounded-xl bg-slate-50 px-4 py-8 text-center">
             <p className="text-sm font-medium text-slate-900">No hay horarios libres en estos días</p>
@@ -399,7 +498,7 @@ export default function ReservarTurnoPage() {
           setPaso('datos');
           window.scrollTo({ top: 0 });
         }}
-        disabled={!slotElegido}
+        disabled={!slotElegido || cargandoSlots || !!errorSlots}
         className="btn-brand mt-6 w-full"
       >
         {slotElegido ? `Continuar con las ${horaCorta(slotElegido.hora_inicio)}` : 'Elegí un horario'}
@@ -423,7 +522,8 @@ export default function ReservarTurnoPage() {
       {paso === 'datos' && (
         <button
           type="button"
-          onClick={() => setPaso('horario')}
+          onClick={volverAHorarios}
+          disabled={reservando}
           className="text-sm font-medium text-primary-600 hover:text-primary-700"
         >
           Cambiar
@@ -441,7 +541,8 @@ export default function ReservarTurnoPage() {
     >
       <button
         type="button"
-        onClick={() => setPaso('horario')}
+        onClick={volverAHorarios}
+        disabled={reservando}
         className="-ml-1 mb-3 inline-flex items-center gap-1 text-sm font-medium text-slate-500 hover:text-slate-800"
       >
         <ArrowLeft className="h-4 w-4" />
@@ -484,10 +585,23 @@ export default function ReservarTurnoPage() {
         </div>
       </div>
 
-      <button type="submit" disabled={reservando} className="btn-brand mt-6 w-full">
-        {reservando && <Loader2 className="h-4 w-4 animate-spin" />}
-        {reservando ? 'Reservando…' : 'Confirmar turno'}
-      </button>
+      {errorReserva && (
+        <div role="alert" className="mt-5 flex items-start gap-2 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-800">
+          <AlertCircle className="mt-0.5 h-4 w-4 flex-shrink-0" />
+          <p>{errorReserva}</p>
+        </div>
+      )}
+
+      {horarioOcupado ? (
+        <button type="button" onClick={volverAHorarios} className="btn-brand mt-6 w-full">
+          Elegir otro horario
+        </button>
+      ) : (
+        <button type="submit" disabled={reservando} className="btn-brand mt-6 w-full">
+          {reservando && <Loader2 className="h-4 w-4 animate-spin" />}
+          {reservando ? 'Reservando…' : 'Confirmar turno'}
+        </button>
+      )}
     </form>
   );
 
@@ -520,8 +634,40 @@ export default function ReservarTurnoPage() {
       </div>
 
       <p className="mt-6 text-sm leading-relaxed text-slate-500">
-        Vas a recibir un recordatorio antes del turno. Si no podés asistir, avisale al consultorio con tiempo.
+        Vas a recibir un recordatorio antes del turno. Si no podés asistir, cancelalo desde acá mientras tengas esta
+        página abierta; más adelante, avisale al consultorio con tiempo.
       </p>
+
+      {errorCancelar && (
+        <p role="alert" className="mt-4 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-800">
+          {errorCancelar}
+        </p>
+      )}
+      {reserva?.token_reserva && (
+        <button
+          type="button"
+          onClick={cancelarReserva}
+          disabled={cancelando}
+          className="mt-4 text-sm font-medium text-red-600 transition-colors hover:text-red-700 disabled:opacity-50"
+        >
+          {cancelando ? 'Cancelando…' : 'Cancelar este turno'}
+        </button>
+      )}
+    </div>
+  );
+
+  const turnoCancelado = (
+    <div className="text-center">
+      <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-slate-100 text-slate-500">
+        <CalendarX className="h-7 w-7" />
+      </div>
+      <h2 className="mt-5 text-xl font-semibold tracking-tight text-slate-900">Cancelaste tu turno</h2>
+      <p className="mt-1 text-sm text-slate-600">
+        {slotElegido && `Era el ${diaLargo(slotElegido.fecha).toLowerCase()} a las ${horaCorta(slotElegido.hora_inicio)}.`}
+      </p>
+      <button type="button" onClick={reservarOtro} className="btn-brand mt-6 w-full">
+        Reservar otro turno
+      </button>
     </div>
   );
 
@@ -530,7 +676,8 @@ export default function ReservarTurnoPage() {
       <div className="mx-auto max-w-xl">
         {encabezado}
 
-        {link.mensaje_personalizado && paso !== 'listo' && (
+        {/* También al terminar: es el único dato del consultorio (dirección, teléfono) que devuelve el enlace */}
+        {link.mensaje_personalizado && (
           <p className="mt-5 whitespace-pre-line rounded-xl border border-slate-200/80 bg-white px-4 py-3 text-sm leading-relaxed text-slate-600">
             {link.mensaje_personalizado}
           </p>
@@ -539,7 +686,7 @@ export default function ReservarTurnoPage() {
         <main className="mt-5 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm sm:p-7">
           {paso === 'horario' && pasoHorario}
           {paso === 'datos' && pasoDatos}
-          {paso === 'listo' && pasoListo}
+          {paso === 'listo' && (reserva?.estado === 'cancelado' ? turnoCancelado : pasoListo)}
         </main>
 
         {pie}

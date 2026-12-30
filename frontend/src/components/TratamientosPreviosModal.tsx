@@ -5,6 +5,7 @@ import toast from 'react-hot-toast';
 import Odontograma from './Odontograma';
 import { pacientesService } from '@/services';
 import { TratamientoPrevio } from '@/types';
+import { avisarError, useCierreSeguro } from './RegistrarPagoModal';
 
 interface TratamientosPreviosModalProps {
   pacienteId: number;
@@ -40,18 +41,20 @@ const TratamientosPreviosModal: React.FC<TratamientosPreviosModalProps> = ({
   const [otro, setOtro] = useState(editInicial !== null ? initial[editInicial].descripcion : '');
   const [saving, setSaving] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
+  const initialRef = useRef(initial);
 
   useEffect(() => {
     if (editInicial !== null) panelRef.current?.scrollIntoView({ block: 'center' });
   }, []);
 
-  useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !saving) onClose();
-    };
-    document.addEventListener('keydown', handleKeyDown);
-    return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [onClose, saving]);
+  // Hay algo sin guardar si cambió la lista o quedó un texto a medio cargar.
+  const textoInicial = editInicial !== null ? initial[editInicial].descripcion : '';
+  const intentarCerrar = useCierreSeguro(
+    true,
+    () => items !== initialRef.current || (otro.trim() !== '' && otro !== textoInicial),
+    onClose,
+    saving
+  );
 
   const agregar = (descripcion: string) => {
     const texto = descripcion.trim();
@@ -97,7 +100,7 @@ const TratamientosPreviosModal: React.FC<TratamientosPreviosModalProps> = ({
       toast.success('Tratamientos previos guardados');
       onSaved();
     } catch (error: any) {
-      toast.error(error.response?.data?.detail?.[0]?.msg || 'Error al guardar los tratamientos previos');
+      avisarError(error, 'No pudimos guardar los tratamientos previos. Probá de nuevo.');
     } finally {
       setSaving(false);
     }
@@ -111,7 +114,7 @@ const TratamientosPreviosModal: React.FC<TratamientosPreviosModalProps> = ({
     <div
       className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 z-50 overflow-y-auto"
       onMouseDown={(e) => {
-        if (e.target === e.currentTarget && !saving) onClose();
+        if (e.target === e.currentTarget) intentarCerrar();
       }}
     >
       <motion.div
@@ -125,13 +128,15 @@ const TratamientosPreviosModal: React.FC<TratamientosPreviosModalProps> = ({
               <h2 className="text-xl font-bold">Tratamientos previos</h2>
               <p className="text-sm text-white/90 mt-1">
                 Lo que el paciente ya tenía cuando lo viste por primera vez. Se marca en rojo en el
-                odontograma y no genera consultas ni cobros.
+                odontograma y no genera prestaciones ni cobros.
               </p>
             </div>
             <button
               type="button"
-              onClick={onClose}
+              onClick={intentarCerrar}
               className="p-2 hover:bg-white/20 rounded-lg transition-colors"
+              aria-label="Cerrar"
+              title="Cerrar"
             >
               <X className="w-5 h-5" />
             </button>
@@ -238,6 +243,7 @@ const TratamientosPreviosModal: React.FC<TratamientosPreviosModalProps> = ({
                         onClick={() => empezarEdicion(t.index)}
                         className="p-2 text-gray-400 hover:text-blue-600 transition-colors"
                         title="Editar"
+                        aria-label={`Editar diente ${t.diente}`}
                       >
                         <Pencil className="w-4 h-4" />
                       </button>
@@ -246,6 +252,7 @@ const TratamientosPreviosModal: React.FC<TratamientosPreviosModalProps> = ({
                         onClick={() => quitar(t.index)}
                         className="p-2 text-gray-400 hover:text-red-600 transition-colors"
                         title="Quitar"
+                        aria-label={`Quitar diente ${t.diente}`}
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
@@ -260,7 +267,7 @@ const TratamientosPreviosModal: React.FC<TratamientosPreviosModalProps> = ({
         <div className="border-t border-gray-200 p-4 sm:p-6 flex flex-col-reverse sm:flex-row gap-2 sm:gap-3 justify-end bg-gray-50 rounded-b-2xl">
           <button
             type="button"
-            onClick={onClose}
+            onClick={intentarCerrar}
             disabled={saving}
             className="px-4 py-2.5 bg-white border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 font-medium transition-colors"
           >

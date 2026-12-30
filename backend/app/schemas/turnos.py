@@ -1,10 +1,44 @@
 from __future__ import annotations
 
+import re
 from datetime import date, time, datetime
-from typing import Optional, List, Dict
-from pydantic import BaseModel, Field, field_validator
+from typing import Annotated, Optional, List, Dict
+from pydantic import AfterValidator, BaseModel, Field
+from pydantic_core import PydanticCustomError
 
 from app.models.turnos import EstadoTurno, DuracionTurno
+
+# Rango aceptado al guardar una duración. Las respuestas no lo aplican: un turno
+# viejo fuera de rango no puede romper el listado entero.
+DURACION_MINIMA = 5
+DURACION_MAXIMA = 480
+
+
+def _validar_duracion(valor: int) -> int:
+    if not DURACION_MINIMA <= valor <= DURACION_MAXIMA:
+        raise PydanticCustomError(
+            "duracion_fuera_de_rango", "Elegí una duración de entre 5 y 480 minutos"
+        )
+    return valor
+
+
+DuracionMinutos = Annotated[int, AfterValidator(_validar_duracion)]
+
+_FORMATO_EMAIL = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
+
+
+def _validar_email_paciente(valor: Optional[str]) -> Optional[str]:
+    valor = (valor or "").strip()
+    if not valor:
+        return None
+    if len(valor) > 150 or not _FORMATO_EMAIL.fullmatch(valor):
+        raise PydanticCustomError(
+            "email_invalido", "Revisá el email: tiene que ser como nombre@ejemplo.com"
+        )
+    return valor
+
+
+EmailPaciente = Annotated[Optional[str], AfterValidator(_validar_email_paciente)]
 
 
 # ==================== Configuración de Turnos ====================
@@ -44,7 +78,7 @@ class ConfiguracionTurnosUpdate(BaseModel):
     link_reserva_unico: Optional[str] = Field(None, max_length=50)
     horarios_atencion: Optional[Dict[str, List[HorarioAtencion]]] = None
     dias_bloqueados: Optional[List[str]] = None
-    intervalo_descanso_minutos: Optional[int] = None
+    intervalo_descanso_minutos: Optional[int] = Field(None, ge=0)
     permitir_superposicion: Optional[bool] = None
     mensaje_bienvenida: Optional[str] = None
     mensaje_confirmacion: Optional[str] = None
@@ -53,6 +87,7 @@ class ConfiguracionTurnosUpdate(BaseModel):
 class ConfiguracionTurnosResponse(ConfiguracionTurnosBase):
     id: int
     usuario_id: int
+    intervalo_descanso_minutos: int  # Sin rango: un valor viejo no puede romper la respuesta
     fecha_creacion: datetime
     fecha_modificacion: datetime
 
@@ -65,45 +100,46 @@ class ConfiguracionTurnosResponse(ConfiguracionTurnosBase):
 class TurnoBase(BaseModel):
     fecha: date
     hora_inicio: time
-    duracion_minutos: int = Field(..., ge=15, le=120)
+    duracion_minutos: int
     motivo_consulta: Optional[str] = None
     observaciones: Optional[str] = None
 
 
 class TurnoCreate(TurnoBase):
     """Schema para crear un turno desde el panel de profesional"""
+    duracion_minutos: DuracionMinutos
     paciente_id: Optional[int] = None
     nombre_paciente: Optional[str] = None
     apellido_paciente: Optional[str] = None
     dni_paciente: Optional[str] = None  # DNI para buscar/crear paciente
     telefono_paciente: Optional[str] = None
-    email_paciente: Optional[str] = None
+    email_paciente: EmailPaciente = None
     
 
 class TurnoCreatePublic(BaseModel):
     """Schema para reserva pública de turno"""
     fecha: date
     hora_inicio: time
-    duracion_minutos: int
+    duracion_minutos: DuracionMinutos
     nombre_paciente: str = Field(..., min_length=1, max_length=100)
     apellido_paciente: str = Field(..., min_length=1, max_length=100)
     dni_paciente: str = Field(..., min_length=7, max_length=20, description="DNI obligatorio")
     telefono_paciente: str = Field(..., min_length=1, max_length=20)
-    email_paciente: Optional[str] = Field(None, max_length=150)
+    email_paciente: EmailPaciente = None
     motivo_consulta: Optional[str] = Field(None, max_length=500)
 
 
 class TurnoUpdate(BaseModel):
     fecha: Optional[date] = None
     hora_inicio: Optional[time] = None
-    duracion_minutos: Optional[int] = None
+    duracion_minutos: Optional[DuracionMinutos] = None
     estado: Optional[EstadoTurno] = None
     paciente_id: Optional[int] = None
     nombre_paciente: Optional[str] = None
     apellido_paciente: Optional[str] = None
     dni_paciente: Optional[str] = None
     telefono_paciente: Optional[str] = None
-    email_paciente: Optional[str] = None
+    email_paciente: EmailPaciente = None
     motivo_consulta: Optional[str] = None
     observaciones: Optional[str] = None
     notas_profesional: Optional[str] = None
@@ -170,7 +206,7 @@ class DisponibilidadResponse(BaseModel):
 
 class LinkTurnoBase(BaseModel):
     """Base schema for booking links"""
-    duracion_minutos: int = Field(..., ge=15, le=120)
+    duracion_minutos: DuracionMinutos
     mensaje_personalizado: Optional[str] = Field(None, max_length=500)
 
 
@@ -210,7 +246,7 @@ class LinkTurnoPublicResponse(BaseModel):
 
 
 class GenerarLinkRequest(BaseModel):
-    duracion_minutos: int = Field(..., description="Duración del turno en minutos")
+    duracion_minutos: DuracionMinutos = Field(..., description="Duración del turno en minutos")
     mensaje_personalizado: Optional[str] = Field(None, max_length=500)
     
 

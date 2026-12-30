@@ -40,8 +40,8 @@ ARG CACHEBUST=1
 COPY --chown=denti:denti backend/app ./app
 COPY --chown=denti:denti backend/env.docker ./.env
 
-# Create uploads directory with correct ownership
-RUN mkdir -p uploads && chown denti:denti uploads
+# Create uploads and logs directories with correct ownership (logs: job de recordatorios)
+RUN mkdir -p uploads logs && chown denti:denti uploads logs
 
 # Set environment variables
 ENV PATH=/home/denti/.local/bin:$PATH
@@ -59,4 +59,7 @@ HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
 EXPOSE 8000
 
 # Run the application
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--log-level", "info"]
+# Un solo proceso a propósito (sin --workers): el límite de intentos de login vive en memoria y
+# las actualizaciones del esquema corren al iniciar; con varios procesos ambas cosas fallarían.
+# --forwarded-allow-ips: redes internas de Docker, de donde llega nginx con la IP real del cliente.
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--log-level", "info", "--proxy-headers", "--forwarded-allow-ips", "127.0.0.1,172.16.0.0/12,192.168.0.0/16"]

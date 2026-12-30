@@ -41,9 +41,12 @@ if [ "$configure_env" = "s" ] || [ "$configure_env" = "S" ]; then
     read -p "Database User (default: denti_user): " DB_USER
     DB_USER=${DB_USER:-denti_user}
     
-    read -sp "Database Password (default: denti_pass): " DB_PASSWORD
+    read -sp "Database Password (obligatoria): " DB_PASSWORD
     echo
-    DB_PASSWORD=${DB_PASSWORD:-denti_pass}
+    if [ -z "$DB_PASSWORD" ]; then
+        echo -e "${RED}Error: la contraseña de la base es obligatoria${NC}"
+        exit 1
+    fi
     
     read -sp "JWT Secret Key (presiona Enter para generar automática): " JWT_SECRET
     echo

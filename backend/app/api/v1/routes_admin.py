@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import List, Literal, Optional
 
-from fastapi import APIRouter, Body, Depends, HTTPException, Query
+from fastapi import APIRouter, BackgroundTasks, Body, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 from pydantic import BaseModel, Field
 
@@ -15,6 +15,7 @@ from app.schemas.auth import UserResponse, AdminResetPasswordRequest
 from app.services.role_service import RoleService
 from app.services.auditoria import AuditoriaService
 from app.services.password_reset import PasswordResetService
+from app.services.user_service import UserService
 
 router = APIRouter(prefix="/admin", tags=["admin"], dependencies=[Depends(is_admin)])
 
@@ -73,7 +74,7 @@ class UpdateUserStatusRequest(BaseModel):
 # ============================================================================
 
 @router.get("/users", response_model=List[UserWithRole])
-async def list_all_users(
+def list_all_users(
     skip: int = Query(0, ge=0),
     limit: int = Query(100, ge=1, le=500),
     activo: bool | None = Query(None),
@@ -137,7 +138,7 @@ async def list_all_users(
 
 
 @router.get("/users/{user_id}", response_model=UserResponse)
-async def get_user_details(
+def get_user_details(
     user_id: int,
     db: Session = Depends(get_db),
 ):
@@ -150,7 +151,7 @@ async def get_user_details(
 
 
 @router.post("/users/{user_id}/assign-role")
-async def assign_role_to_user(
+def assign_role_to_user(
     user_id: int,
     request: AssignRoleRequest,
     current_user: Usuario = Depends(is_admin),
@@ -191,7 +192,7 @@ async def assign_role_to_user(
 
 
 @router.patch("/users/{user_id}/status")
-async def update_user_status(
+def update_user_status(
     user_id: int,
     request: UpdateUserStatusRequest,
     current_user: Usuario = Depends(is_admin),
@@ -231,7 +232,7 @@ async def update_user_status(
 
 
 @router.delete("/users/{user_id}")
-async def delete_user(
+def delete_user(
     user_id: int,
     current_user: Usuario = Depends(is_admin),
     db: Session = Depends(get_db),
@@ -271,7 +272,7 @@ async def delete_user(
 # ============================================================================
 
 @router.get("/roles", response_model=List[RoleResponse])
-async def list_roles(
+def list_roles(
     db: Session = Depends(get_db),
 ):
     """Lista todos los roles disponibles"""
@@ -290,7 +291,7 @@ async def list_roles(
 
 
 @router.get("/roles/{role_id}/permissions")
-async def get_role_permissions(
+def get_role_permissions(
     role_id: int,
     db: Session = Depends(get_db),
 ):
@@ -323,7 +324,7 @@ async def get_role_permissions(
 # ============================================================================
 
 @router.get("/stats")
-async def get_admin_stats(
+def get_admin_stats(
     db: Session = Depends(get_db),
 ):
     """Obtener estadísticas del sistema"""
@@ -449,6 +450,7 @@ class VerifyPaymentRequest(BaseModel):
 @router.post("/users/{user_id}/verify-payment")
 def verify_user_payment(
     user_id: int,
+    background_tasks: BackgroundTasks,
     payment: Optional[VerifyPaymentRequest] = Body(default=None),
     current_user: Usuario = Depends(is_admin),
     db: Session = Depends(get_db)
@@ -457,48 +459,71 @@ def verify_user_payment(
     Marcar el pago de un usuario como verificado (solo admin)
     Esto resetea el contador de 30 días para la próxima verificación,
     genera el comprobante de pago y se lo envía al usuario por correo.
+    Si se repite enseguida (doble clic) devuelve el comprobante ya emitido.
     """
-    from datetime import date
-    from app.services.recibos import RecibosService
+    from app.core.tiempo import hoy_argentina
+    from app.services.recibos import RecibosService, envios_en_curso
 
     payment = payment or VerifyPaymentRequest()
     
-    user = db.query(Usuario).filter(Usuario.id == user_id).first()
+    # Se bloquea la fila para que dos clics simultáneos no emitan dos comprobantes
+    user = (
+        db.query(Usuario)
+        .filter(Usuario.id == user_id)
+        .populate_existing()
+        .with_for_update()
+        .first()
+    )
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
     
-    # Actualizar campos de verificación
-    user.pago_verificado = True
-    user.ultima_verificacion_pago = date.today()
-    db.commit()
-
-    # Comprobante de pago: se guarda siempre y se envía por correo en PDF
-    recibo = RecibosService.crear(
-        db,
-        user,
-        monto=payment.monto,
-        moneda=payment.moneda,
-        medio_pago=payment.medio_pago,
-    )
-    recibo_enviado = False
-    if payment.enviar_recibo:
-        recibo_enviado = RecibosService.enviar_por_correo(db, recibo, user)
+    datos_pago = {
+        "monto": payment.monto,
+        "moneda": payment.moneda,
+        "medio_pago": payment.medio_pago,
+    }
+    recibo = RecibosService.buscar_repetido(db, user, **datos_pago)
+    repetido = recibo is not None
     
-    # Log de auditoría (usando actualizar temporalmente hasta que se agregue verificar_pago al enum)
-    AuditoriaService.log_action(
-        db=db,
-        usuario_id=current_user.id,
-        accion="actualizar",
-        entidad_tipo="usuario",
-        entidad_id=user_id,
-        descripcion=f"Pago verificado para {user.username}",
-        metadata={
-            "fecha_verificacion": date.today().isoformat(),
-            "recibo": recibo.numero,
-            "recibo_enviado": recibo_enviado,
-        },
-        exitoso=True
-    )
+    user.pago_verificado = True
+    user.ultima_verificacion_pago = hoy_argentina()
+    if not repetido:
+        recibo = RecibosService.crear(db, user, **datos_pago, commit=False)
+    
+    # El PDF y el correo van en segundo plano: "enviado" indica que el envío quedó en marcha
+    ya_enviado = recibo.enviado_en is not None or recibo.id in envios_en_curso
+    enviar_ahora = payment.enviar_recibo and not ya_enviado
+    recibo_enviado = payment.enviar_recibo and (ya_enviado or RecibosService.puede_enviar(user))
+    if enviar_ahora:
+        envios_en_curso.add(recibo.id)
+    
+    # Log de auditoría (usando actualizar temporalmente hasta que se agregue verificar_pago al enum).
+    # log_action hace el commit: verificación, comprobante y auditoría van en una sola transacción.
+    try:
+        AuditoriaService.log_action(
+            db=db,
+            usuario_id=current_user.id,
+            accion="actualizar",
+            entidad_tipo="usuario",
+            entidad_id=user_id,
+            descripcion=f"Pago verificado para {user.username}",
+            metadata={
+                "fecha_verificacion": user.ultima_verificacion_pago.isoformat(),
+                "recibo": recibo.numero,
+                "recibo_enviado": recibo_enviado,
+                "repetido": repetido,
+            },
+            exitoso=True
+        )
+    except Exception:
+        if enviar_ahora:
+            envios_en_curso.discard(recibo.id)
+        raise
+    
+    if enviar_ahora:
+        background_tasks.add_task(
+            RecibosService.enviar_en_segundo_plano, *RecibosService.datos_para_envio(recibo, user)
+        )
     
     return {
         "success": True,
@@ -638,7 +663,7 @@ def impersonate_user(
     
     access_token_expires = timedelta(minutes=60 * 24)  # 24 horas
     access_token = create_access_token(
-        data={"sub": user.username}, expires_delta=access_token_expires
+        subject=user.username, expires_delta=access_token_expires
     )
     
     # Log de auditoría
@@ -655,16 +680,7 @@ def impersonate_user(
     return {
         "access_token": access_token,
         "token_type": "bearer",
-        "user": {
-            "id": user.id,
-            "username": user.username,
-            "email": user.email,
-            "nombre": user.nombre,
-            "apellido": user.apellido,
-            "especialidad": user.especialidad,
-            "plan": user.plan.value if user.plan else None,
-            "activo": user.activo
-        }
+        "user": UserService.to_response(user)
     }
 
 

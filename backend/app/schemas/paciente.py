@@ -58,6 +58,12 @@ class PacienteUpdate(BaseModel):
     activo: Optional[bool] = None
 
 
+class TratamientoPrevioOut(BaseModel):
+    # Sin validar rangos: un dato guardado no puede hacer fallar la lista entera
+    diente: int
+    descripcion: str
+
+
 class PacienteOut(BaseModel):
     id: int
     nombre: str
@@ -73,7 +79,7 @@ class PacienteOut(BaseModel):
     alergias: Optional[str]
     medicamentos_actuales: Optional[str]
     observaciones_medicas: Optional[str]
-    tratamientos_previos: List[TratamientoPrevio] = []
+    tratamientos_previos: List[TratamientoPrevioOut] = []
     fecha_registro: datetime  # Changed from date to datetime to match model
     activo: bool
 
@@ -86,10 +92,10 @@ class PacienteOut(BaseModel):
     @classmethod
     def validate_email(cls, v):
         """Allow empty strings or None for email"""
-        if v is None or v == '' or (isinstance(v, str) and v.strip() == ''):
+        # No se valida el formato: es un dato ya guardado, y un email malo
+        # haría fallar la lista completa de pacientes.
+        if v is None or (isinstance(v, str) and v.strip() == ''):
             return None
-        if isinstance(v, str) and '@' not in v:
-            raise ValueError('Email debe contener @')
         return v
 
     model_config = {"from_attributes": True}

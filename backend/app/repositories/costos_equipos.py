@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Dict, List, Optional
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.models import CostoEquipo
@@ -43,14 +43,13 @@ def list_costos_equipos(
 def count_costos_equipos(
     db: Session, usuario_id: int, filtros: Optional[Dict[str, any]] = None
 ) -> int:
-    query = select(CostoEquipo).where(CostoEquipo.usuario_id == usuario_id)
+    query = select(func.count(CostoEquipo.id)).where(CostoEquipo.usuario_id == usuario_id)
 
     if filtros:
         if "activo" in filtros:
             query = query.where(CostoEquipo.activo == filtros["activo"])
 
-    result = db.execute(query)
-    return len(result.scalars().all())
+    return db.execute(query).scalar_one()
 
 
 def get_costo_equipo(db: Session, equipo_id: int, usuario_id: int) -> Optional[CostoEquipo]:

@@ -1,14 +1,14 @@
 from __future__ import annotations
 
-from datetime import date
 from typing import List, Optional
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session, joinedload
 
+from app.core.tiempo import hoy_argentina
 from app.models import Consulta, Paciente, Pago, Presupuesto
 from app.schemas import PagoCreate
-from app.services.saldos import compute_consulta_saldo, sum_pagos_por_consulta
+from app.services.saldos import compute_consulta_saldo, marcar_sin_pagos, sum_pagos_por_consulta
 
 
 def list_pagos(
@@ -23,7 +23,7 @@ def list_pagos(
 ) -> List[Pago]:
     query = (
         select(Pago)
-        .where(Pago.usuario_id == usuario_id)
+        .where(Pago.usuario_id == usuario_id, Pago.monto > 0)
         .order_by(Pago.fecha.desc(), Pago.id.desc())
         .limit(limit)
         .offset(offset)
@@ -43,6 +43,18 @@ def get_pago(db: Session, pago_id: int, usuario_id: int) -> Optional[Pago]:
     ).scalar_one_or_none()
 
 
+def _get_consulta_bloqueada(db: Session, consulta_id: int, usuario_id: int) -> Optional[Consulta]:
+    # Bloquea la fila hasta el commit: dos pagos simultáneos de la misma
+    # prestación se procesan de a uno y el segundo ve el saldo actualizado.
+    # SQLite ignora el FOR UPDATE.
+    return db.execute(
+        select(Consulta)
+        .where(Consulta.id == consulta_id, Consulta.usuario_id == usuario_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    ).scalar_one_or_none()
+
+
 def create_pago(db: Session, dto: PagoCreate, usuario_id: int) -> Pago:
     if not dto.consulta_id and not dto.presupuesto_id:
         raise ValueError("El pago debe estar vinculado a una prestación o un presupuesto")
@@ -55,9 +67,7 @@ def create_pago(db: Session, dto: PagoCreate, usuario_id: int) -> Pago:
 
     consulta = None
     if dto.consulta_id:
-        consulta = db.execute(
-            select(Consulta).where(Consulta.id == dto.consulta_id, Consulta.usuario_id == usuario_id)
-        ).scalar_one_or_none()
+        consulta = _get_consulta_bloqueada(db, dto.consulta_id, usuario_id)
         if not consulta:
             raise ValueError("Prestación no encontrada")
         if consulta.paciente_id != dto.paciente_id:
@@ -85,7 +95,7 @@ def create_pago(db: Session, dto: PagoCreate, usuario_id: int) -> Pago:
         presupuesto_id=dto.presupuesto_id,
         monto=dto.monto,
         medio_pago=dto.medio_pago,
-        fecha=dto.fecha or date.today(),
+        fecha=dto.fecha or hoy_argentina(),
         notas=dto.notas,
     )
     db.add(pago)
@@ -96,9 +106,14 @@ def create_pago(db: Session, dto: PagoCreate, usuario_id: int) -> Pago:
 
 def delete_pago(db: Session, pago_id: int, usuario_id: int) -> bool:
     pago = get_pago(db, pago_id, usuario_id)
-    if not pago:
+    # Los pagos en $0 son una marca interna: no se listan ni se eliminan a mano
+    if not pago or float(pago.monto or 0) <= 0:
         return False
+    consulta = _get_consulta_bloqueada(db, pago.consulta_id, usuario_id) if pago.consulta_id else None
     db.delete(pago)
+    db.flush()
+    if consulta and consulta.id not in sum_pagos_por_consulta(db, usuario_id, [consulta.id]):
+        marcar_sin_pagos(db, consulta)
     db.commit()
     return True
 

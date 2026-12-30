@@ -15,7 +15,6 @@ import {
   ArrowRight,
   Check,
   Sparkles,
-  Activity,
   Calculator,
   PieChart,
   AlertCircle,
@@ -41,7 +40,7 @@ const LandingPage: React.FC = () => {
         <div className="container mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex items-center justify-between h-16 sm:h-20">
             <div className="flex items-center gap-2.5">
-              <img src="/manny-mark.png" alt="" className="h-9 sm:h-10 w-auto" />
+              <img src="/manny-mark.png" alt="" width={256} height={320} className="h-9 sm:h-10 w-auto" />
               <span className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">Manny</span>
             </div>
             
@@ -62,7 +61,7 @@ const LandingPage: React.FC = () => {
                 Planes
               </button>
               <button onClick={() => navigate('/faq')} className="text-gray-600 hover:text-gray-900 font-medium transition-colors">
-                FAQ
+                Preguntas
               </button>
             </div>
 
@@ -162,6 +161,8 @@ const LandingPage: React.FC = () => {
                 <img
                   src="/manny-logo.png"
                   alt="Manny - Sistema de Gestión"
+                  width={458}
+                  height={494}
                   className="w-56 sm:w-64 h-auto my-6"
                 />
                 
@@ -236,7 +237,8 @@ const LandingPage: React.FC = () => {
                   width="100%"
                   height="100%"
                   src="https://www.youtube.com/embed/yqEvcj3KfW8?si=qKE3VjgxnxLLRViV"
-                  title="YouTube video player"
+                  title="Video de demostración de Manny"
+                  loading="lazy"
                   frameBorder="0"
                   allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
                   referrerPolicy="strict-origin-when-cross-origin"
@@ -550,7 +552,7 @@ const LandingPage: React.FC = () => {
               { icon: Calculator, title: "Calculadora de Costos", description: "Precios y costos precisos" },
               { icon: TrendingUp, title: "Análisis Financiero", description: "Rentabilidad en tiempo real" },
               { icon: PieChart, title: "Control de Gastos", description: "Gestión total de egresos" },
-              { icon: BarChart3, title: "Dashboard Analítico", description: "Métricas e insights" },
+              { icon: BarChart3, title: "Panel Analítico", description: "Métricas claras de tu consultorio" },
               { icon: Calendar, title: "Agenda Inteligente", description: "Gestión de turnos automatizada" },
               { icon: Users, title: "Gestión de Pacientes", description: "Historial completo con odontograma" },
               { icon: FileText, title: "Registro de Consultas", description: "Prestaciones rápidas y completas" },
@@ -727,7 +729,7 @@ const LandingPage: React.FC = () => {
             <div>
               <div className="mb-4">
                 <div className="flex items-center gap-2.5">
-                  <img src="/manny-mark.png" alt="" className="h-10 w-auto" />
+                  <img src="/manny-mark.png" alt="" width={256} height={320} loading="lazy" className="h-10 w-auto" />
                   <span className="text-2xl font-bold tracking-tight">Manny</span>
                 </div>
               </div>

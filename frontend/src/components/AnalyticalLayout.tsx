@@ -6,8 +6,6 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { etiquetaEspecialidad, etiquetaPlan } from '../utils/etiquetas';
 import {
   Home,
-  Calendar,
-  Users,
   Calculator,
   Settings,
   Upload,
@@ -17,8 +15,6 @@ import {
   User,
   TrendingUp,
   Shield,
-  Sparkles,
-  Clock,
   Zap,
   ChevronRight,
   HelpCircle,
@@ -37,14 +33,14 @@ const AnalyticalLayout: React.FC<LayoutProps> = ({ children }) => {
   const navigate = useNavigate();
 
   const navigation = [
-    { name: 'Dashboard', href: '/analytical/dashboard', icon: Home },
+    { name: 'Panel', href: '/analytical/dashboard', icon: Home },
     { name: 'Reportes', href: '/analytical/reportes', icon: TrendingUp },
     { name: 'Configuración de Costos', href: '/analytical/configuracion', icon: Settings },
     { name: 'Calculadora', href: '/analytical/calculadora', icon: Calculator },
     { name: 'Importar', href: '/analytical/import', icon: Upload },
     { name: 'Mi Suscripción', href: '/subscription', icon: CreditCard },
-    { name: 'Ayuda / FAQs', href: '/faqs', icon: HelpCircle },
-    ...(isAdmin ? [{ name: 'Admin', href: '/analytical/admin', icon: Shield }] : []),
+    { name: 'Ayuda', href: '/faqs', icon: HelpCircle },
+    ...(isAdmin ? [{ name: 'Administración', href: '/analytical/admin', icon: Shield }] : []),
   ];
 
   const switchToOperational = () => {
@@ -91,7 +87,7 @@ const AnalyticalLayout: React.FC<LayoutProps> = ({ children }) => {
                   </div>
                   <span className="text-xl font-bold text-white">Análisis</span>
                 </Link>
-                <button onClick={() => setSidebarOpen(false)} className="text-white/70 hover:text-white transition-colors">
+                <button type="button" onClick={() => setSidebarOpen(false)} aria-label="Cerrar menú" title="Cerrar menú" className="text-white/70 hover:text-white transition-colors">
                   <X className="h-6 w-6" />
                 </button>
               </div>
@@ -131,7 +127,10 @@ const AnalyticalLayout: React.FC<LayoutProps> = ({ children }) => {
                   className="flex items-center space-x-3 px-4 py-3 rounded-xl text-sm font-medium bg-white/20 text-white hover:bg-white/30 w-full transition-all"
                 >
                   <Zap className="h-5 w-5" />
-                  <span>Modo Operativo</span>
+                  <span className="text-left">
+                    <span className="block">Modo Operativo</span>
+                    <span className="block text-xs font-normal opacity-80">Turnos, pacientes y prestaciones</span>
+                  </span>
                   <ChevronRight className="h-4 w-4 ml-auto" />
                 </motion.button>
 
@@ -169,7 +168,7 @@ const AnalyticalLayout: React.FC<LayoutProps> = ({ children }) => {
       </AnimatePresence>
 
       {/* Desktop sidebar */}
-      <div className="hidden lg:fixed lg:inset-y-0 lg:flex lg:w-64 lg:flex-col">
+      <div className="hidden lg:fixed lg:bottom-0 lg:top-[var(--alto-aviso,0px)] lg:flex lg:w-64 lg:flex-col">
         <div className="flex flex-col flex-grow bg-white/80 backdrop-blur-xl border-r border-gray-200/50 shadow-soft">
           <div className="flex h-16 items-center px-6 border-b border-gray-200/50">
             <Link 
@@ -241,7 +240,10 @@ const AnalyticalLayout: React.FC<LayoutProps> = ({ children }) => {
               className="flex items-center space-x-3 px-4 py-3 rounded-xl text-sm font-medium text-gray-700 hover:bg-cyan-50 hover:text-cyan-600 w-full transition-all"
             >
               <Zap className="h-5 w-5" />
-              <span>Modo Operativo</span>
+              <span className="text-left">
+                <span className="block">Modo Operativo</span>
+                <span className="block text-xs font-normal opacity-80">Turnos, pacientes y prestaciones</span>
+              </span>
               <ChevronRight className="h-4 w-4 ml-auto" />
             </motion.button>
 
@@ -272,11 +274,13 @@ const AnalyticalLayout: React.FC<LayoutProps> = ({ children }) => {
       {/* Main content */}
       <div className="lg:pl-64">
         {/* Top bar */}
-        <div className="sticky top-0 z-30 flex h-16 items-center gap-x-4 border-b border-gray-200/50 bg-white/80 backdrop-blur-xl px-4 shadow-sm sm:gap-x-6 sm:px-6 lg:px-8">
+        <div className="sticky top-[var(--alto-aviso,0px)] z-30 flex h-16 items-center gap-x-4 border-b border-gray-200/50 bg-white/80 backdrop-blur-xl px-4 shadow-sm sm:gap-x-6 sm:px-6 lg:px-8">
           <button
             type="button"
             className="-m-2.5 p-2.5 text-gray-700 lg:hidden hover:bg-gray-100 rounded-lg transition-colors"
             onClick={() => setSidebarOpen(true)}
+            aria-label="Abrir menú"
+            title="Abrir menú"
           >
             <Menu className="h-6 w-6" />
           </button>
@@ -306,7 +310,7 @@ const AnalyticalLayout: React.FC<LayoutProps> = ({ children }) => {
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.3 }}
-          className="py-6"
+          className="pb-24 pt-6"
         >
           <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
             {children}

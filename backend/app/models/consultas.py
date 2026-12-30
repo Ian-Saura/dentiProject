@@ -33,6 +33,9 @@ class Consulta(Base):
     # Índice único compuesto para evitar duplicados en importación CSV
     __table_args__ = (
         Index('idx_consulta_unica', 'usuario_id', 'paciente_id', 'prestacion_usuario_id', 'fecha_consulta', 'monto_ars', unique=False),
+        Index('idx_consultas_fecha_usuario', 'usuario_id', 'fecha_consulta'),
+        Index('idx_consultas_paciente', 'paciente_id'),
+        Index('idx_consultas_presupuesto', 'presupuesto_id'),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)

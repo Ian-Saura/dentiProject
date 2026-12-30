@@ -15,7 +15,7 @@ class GoogleAuthService:
     """Servicio para autenticación con Google OAuth"""
     
     @staticmethod
-    async def verify_token(token: str) -> Optional[GoogleUserInfo]:
+    def verify_token(token: str) -> Optional[GoogleUserInfo]:
         """
         Verificar token de Google y extraer información del usuario
         

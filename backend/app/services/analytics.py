@@ -4,9 +4,10 @@ from datetime import datetime, timedelta
 from typing import Dict, Any
 
 from sqlalchemy import func
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload, load_only
 
-from app.models import Consulta, CostoEquipo, GastoFijo
+from app.core.tiempo import ahora_argentina, hoy_argentina
+from app.models import Consulta, CostoEquipo, GastoFijo, Prestacion, PrestacionUsuario
 from app.repositories import get_config_by_usuario
 from app.services.saldos import compute_consulta_saldo, sum_pagos_por_consulta
 
@@ -21,8 +22,21 @@ def _ingreso_consulta(consulta: Consulta, pagos_map: Dict[int, float]) -> float:
 class AnalyticsService:
     @staticmethod
     def get_resumen(db: Session, usuario_id: int) -> Dict[str, Any]:
-        # Get all consultas for the user
-        consultas = db.query(Consulta).filter(Consulta.usuario_id == usuario_id).all()
+        # Solo las columnas que se usan, y el tratamiento en la misma consulta: si no,
+        # cada fila dispara una consulta más para leer prestacion_usuario
+        consultas = (
+            db.query(Consulta)
+            .options(
+                load_only(Consulta.monto_ars, Consulta.fecha_consulta),
+                joinedload(Consulta.prestacion_usuario)
+                .load_only(PrestacionUsuario.nombre_personalizado)
+                .joinedload(PrestacionUsuario.prestacion)
+                .load_only(Prestacion.nombre),
+            )
+            .filter(Consulta.usuario_id == usuario_id)
+            .order_by(Consulta.id)
+            .all()
+        )
 
         if not consultas:
             return {
@@ -34,7 +48,7 @@ class AnalyticsService:
             }
 
         total_consultas = len(consultas)
-        pagos_map = sum_pagos_por_consulta(db, usuario_id, [c.id for c in consultas])
+        pagos_map = sum_pagos_por_consulta(db, usuario_id)
         ingreso_total = sum(_ingreso_consulta(c, pagos_map) for c in consultas)
         promedio_consulta = ingreso_total / total_consultas if total_consultas > 0 else 0
 
@@ -56,7 +70,7 @@ class AnalyticsService:
         tratamiento_popular = max(tratamientos, key=tratamientos.get) if tratamientos else 'N/A'
 
         # Ingresos del mes actual
-        fecha_actual = datetime.now()
+        fecha_actual = ahora_argentina()
         mes_actual = fecha_actual.month
         year_actual = fecha_actual.year
 
@@ -75,9 +89,11 @@ class AnalyticsService:
 
     @staticmethod
     def get_kpis(db: Session, usuario_id: int) -> Dict[str, Any]:
-        consultas = db.query(Consulta).filter(Consulta.usuario_id == usuario_id).all()
+        ultima_consulta = db.query(func.max(Consulta.fecha_consulta)).filter(
+            Consulta.usuario_id == usuario_id
+        ).scalar()
 
-        if not consultas:
+        if not ultima_consulta:
             return {
                 'dias_desde_ultima_consulta': None,
                 'consultas_ultima_semana': 0,
@@ -86,24 +102,37 @@ class AnalyticsService:
             }
 
         # Días desde última consulta
-        fechas = [c.fecha_consulta for c in consultas]
-        ultima_consulta = max(fechas) if fechas else None
-        dias_desde_ultima = (datetime.now().date() - ultima_consulta).days if ultima_consulta else None
+        dias_desde_ultima = (hoy_argentina() - ultima_consulta).days
+
+        # Lo que sigue mira a lo sumo el mes pasado y los últimos 30 días: no hace falta
+        # traer toda la historia
+        hoy = hoy_argentina()
+        inicio_mes_anterior = (hoy.replace(day=1) - timedelta(days=1)).replace(day=1)
+        consultas = (
+            db.query(Consulta)
+            .options(load_only(Consulta.monto_ars, Consulta.fecha_consulta))
+            .filter(
+                Consulta.usuario_id == usuario_id,
+                Consulta.fecha_consulta >= min(inicio_mes_anterior, hoy - timedelta(days=30)),
+            )
+            .order_by(Consulta.id)
+            .all()
+        )
 
         # Consultas última semana
-        semana_atras = datetime.now().date() - timedelta(days=7)
+        semana_atras = hoy_argentina() - timedelta(days=7)
         consultas_semana = [c for c in consultas if c.fecha_consulta >= semana_atras]
 
         # Ingreso promedio diario (últimos 30 días) — lo cobrado, no el precio del tratamiento
         pagos_map = sum_pagos_por_consulta(db, usuario_id, [c.id for c in consultas])
-        mes_atras = datetime.now().date() - timedelta(days=30)
+        mes_atras = hoy_argentina() - timedelta(days=30)
         consultas_mes = [c for c in consultas if c.fecha_consulta >= mes_atras]
         ingreso_mes = sum(_ingreso_consulta(c, pagos_map) for c in consultas_mes)
         ingreso_promedio_diario = ingreso_mes / 30 if ingreso_mes > 0 else 0
 
         # Crecimiento mensual (comparar este mes vs mes anterior)
-        mes_actual = datetime.now().month
-        year_actual = datetime.now().year
+        mes_actual = hoy_argentina().month
+        year_actual = hoy_argentina().year
         mes_anterior = mes_actual - 1 if mes_actual > 1 else 12
         year_anterior = year_actual if mes_actual > 1 else year_actual - 1
 
@@ -142,7 +171,7 @@ class AnalyticsService:
         ).all()
 
         costo_equipos_anual_usd = 0.0
-        fecha_actual = datetime.now()
+        fecha_actual = ahora_argentina()
         
         for equipo in equipos:
             if equipo.activo and equipo.monto_compra_usd and equipo.anios_vida_util and equipo.anios_vida_util > 0:
@@ -192,15 +221,23 @@ class AnalyticsService:
 
         # 3. Cálculo final - TODO EN ARS
         costo_total_anual = costo_equipos_anual_ars + costo_gastos_anual_ars
-        costo_hora = costo_total_anual / horas_anuales if horas_anuales > 0 else 0
+        costo_hora_calculado = costo_total_anual / horas_anuales if horas_anuales > 0 else 0
 
         # 4. Update config with calculated cost (match app.py persistence behavior)
         if config:
-            config.costo_hora_calculado_ars = costo_hora
+            config.costo_hora_calculado_ars = costo_hora_calculado
             db.commit()
+
+        # Si en Parámetros se eligió "usar costo manual", ese valor reemplaza al calculado
+        # para armar precios. Los totales anuales siguen saliendo de equipos y gastos.
+        costo_manual = float(config.costo_hora_manual_ars or 0) if config else 0.0
+        usa_costo_manual = bool(config and config.usar_costo_manual and costo_manual > 0)
+        costo_hora = costo_manual if usa_costo_manual else costo_hora_calculado
 
         return {
             'costo_hora_ars': costo_hora,
+            'costo_hora_calculado_ars': costo_hora_calculado,
+            'usa_costo_manual': usa_costo_manual,
             'costo_equipos_anual': costo_equipos_anual_ars,
             'costo_gastos_anual': costo_gastos_anual_ars,
             'costo_total_anual': costo_total_anual,
@@ -232,17 +269,17 @@ class AnalyticsService:
         costos_fijos_mensuales = costos_fijos_anuales / 12
         
         # 2. Calcular precio promedio por consulta y costo variable
-        consultas = db.query(Consulta).filter(
-            Consulta.usuario_id == usuario_id
-        ).all()
+        cantidad_consultas, suma_montos = db.query(
+            func.count(Consulta.id), func.coalesce(func.sum(Consulta.monto_ars), 0)
+        ).filter(Consulta.usuario_id == usuario_id).one()
         
-        if not consultas or len(consultas) == 0:
+        if not cantidad_consultas:
             # Si no hay consultas, usar valores estimados
             precio_promedio = 50000  # Precio promedio estimado
             costo_variable = 5000    # 10% del precio como costo variable estimado
         else:
             # Calcular precio promedio real
-            precio_promedio = sum(float(c.monto_ars) for c in consultas) / len(consultas)
+            precio_promedio = float(suma_montos) / cantidad_consultas
             
             # Costo variable estimado: 10-15% del precio (materiales, insumos por consulta)
             # En odontología, típicamente los costos variables son bajos
@@ -277,7 +314,7 @@ class AnalyticsService:
         
         # 5. Calcular consultas actuales para comparar
         from datetime import datetime, timedelta
-        hoy = datetime.now().date()
+        hoy = hoy_argentina()
         mes_pasado = hoy - timedelta(days=30)
         
         consultas_ultimo_mes = db.query(Consulta).filter(

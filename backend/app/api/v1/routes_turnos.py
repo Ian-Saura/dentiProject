@@ -1,14 +1,15 @@
 from __future__ import annotations
 
-from typing import List, Optional
-from datetime import date
+from typing import Callable, List, Optional
+from datetime import date, datetime, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Response, Request
 from sqlalchemy.orm import Session
 
+from app.core.tiempo import hoy_argentina
 from app.db.session import get_db
 from app.deps import get_current_user, TenantContext, require_roles
-from app.models import Usuario
+from app.models import Turno, Usuario
 from app.schemas.turnos import (
     TurnoCreate,
     TurnoUpdate,
@@ -32,6 +33,34 @@ from app.services.recordatorios_service import RecordatoriosService
 from loguru import logger
 
 router = APIRouter(prefix="/turnos", tags=["turnos"])
+
+
+def _validar_paciente_propio(db: Session, paciente_id: Optional[int], usuario_id: int) -> None:
+    """Un turno solo se puede vincular a un paciente del mismo profesional"""
+    if paciente_id is not None and not turnos_repo.paciente_es_del_usuario(db, paciente_id, usuario_id):
+        raise HTTPException(status_code=404, detail="Paciente no encontrado")
+
+
+def _programar_aviso(background_tasks: BackgroundTasks, avisar: Callable, turno: Turno, *args) -> None:
+    """Deja el aviso al paciente para después de responder. Nunca hace fallar el pedido: el turno ya se guardó."""
+    try:
+        datos = RecordatoriosService.datos_aviso_turno(turno)
+        if datos:
+            background_tasks.add_task(avisar, turno.id, datos, *args)
+        else:
+            logger.info(f"Turno {turno.id}: Sin teléfono, no se envía aviso al paciente")
+    except Exception as e:
+        logger.exception(f"Error al preparar el aviso al paciente: {e}")
+
+
+def _link_vencido(link) -> bool:
+    """Indica si un link de reserva tiene vencimiento y ya pasó"""
+    vencimiento = link.fecha_expiracion
+    if not vencimiento:
+        return False
+    if vencimiento.tzinfo is None:
+        vencimiento = vencimiento.replace(tzinfo=timezone.utc)
+    return datetime.now(timezone.utc) > vencimiento
 
 
 # ==================== Rutas de gestión (profesional) ====================
@@ -79,6 +108,7 @@ def list_turnos(
 @router.post("/", response_model=TurnoResponse)
 def create_turno(
     turno: TurnoCreate,
+    background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(get_current_user),
     _ = Depends(require_roles()),
@@ -86,11 +116,14 @@ def create_turno(
     """Crea un nuevo turno desde el panel del profesional"""
     tenant = TenantContext(current_user)
     
-    if turno.fecha < date.today():
+    if turno.fecha < hoy_argentina():
         raise HTTPException(
             status_code=400,
             detail="No se puede crear un turno en una fecha pasada"
         )
+    
+    _validar_paciente_propio(db, turno.paciente_id, tenant.user_id)
+    turnos_repo.bloquear_agenda(db, tenant.user_id)
     
     # Check if overlap is allowed by configuration
     config = turnos_repo.get_configuracion_turnos(db, tenant.user_id)
@@ -126,21 +159,8 @@ def create_turno(
     
     turno_creado = turnos_repo.create_turno(db, turno, tenant.user_id)
     
-    # Enviar confirmación automática cuando el profesional agenda el turno
-    try:
-        logger.info(f"📱 Intentando enviar confirmación para turno {turno_creado.id}")
-        result = RecordatoriosService.enviar_confirmacion_turno(
-            db=db,
-            turno=turno_creado,
-            metodo="whatsapp"  # Usar WhatsApp
-        )
-        logger.info(f"✅ Resultado envío confirmación: {result}")
-    except Exception as e:
-        # No fallar si el envío de confirmación tiene problemas
-        # El turno se creó exitosamente de todos modos
-        logger.error(f"❌ Error al enviar confirmación automática: {e}")
-        import traceback
-        logger.error(f"Traceback: {traceback.format_exc()}")
+    # Enviar confirmación automática por WhatsApp
+    _programar_aviso(background_tasks, RecordatoriosService.avisar_confirmacion, turno_creado)
     
     return turno_creado
 
@@ -171,16 +191,31 @@ def update_turno(
     """Actualiza un turno"""
     tenant = TenantContext(current_user)
     
-    # Si se actualiza fecha/hora, verificar disponibilidad
-    if turno.fecha or turno.hora_inicio or turno.duracion_minutos:
-        turno_actual = turnos_repo.get_turno(db, turno_id, tenant.user_id)
-        if not turno_actual:
-            raise HTTPException(status_code=404, detail="Turno no encontrado")
-        
-        fecha = turno.fecha or turno_actual.fecha
-        hora_inicio = turno.hora_inicio or turno_actual.hora_inicio
-        duracion = turno.duracion_minutos or turno_actual.duracion_minutos
-        
+    turnos_repo.bloquear_agenda(db, tenant.user_id)
+    turno_actual = turnos_repo.get_turno(db, turno_id, tenant.user_id)
+    if not turno_actual:
+        raise HTTPException(status_code=404, detail="Turno no encontrado")
+    
+    # Si no cambia el vínculo no se valida: un turno viejo mal vinculado se tiene que poder editar
+    if turno.paciente_id != turno_actual.paciente_id:
+        _validar_paciente_propio(db, turno.paciente_id, tenant.user_id)
+    
+    fecha = turno.fecha or turno_actual.fecha
+    hora_inicio = turno.hora_inicio or turno_actual.hora_inicio
+    duracion = turno.duracion_minutos or turno_actual.duracion_minutos
+    estado = turno.estado or turno_actual.estado
+    
+    # Verificar disponibilidad solo si el turno pasa a ocupar un horario que no ocupaba.
+    # El formulario manda siempre fecha y hora, aunque solo se edite el teléfono.
+    cambia_horario = (fecha, hora_inicio, duracion) != (
+        turno_actual.fecha, turno_actual.hora_inicio, turno_actual.duracion_minutos
+    )
+    ocupa = estado in turnos_repo.ESTADOS_QUE_OCUPAN
+    ocupaba = turno_actual.estado in turnos_repo.ESTADOS_QUE_OCUPAN
+    config = turnos_repo.get_configuracion_turnos(db, tenant.user_id)
+    permitir_superposicion = config.permitir_superposicion if config else False
+    
+    if ocupa and (cambia_horario or not ocupaba) and not permitir_superposicion:
         disponible = turnos_repo.check_disponibilidad(
             db=db,
             usuario_id=tenant.user_id,
@@ -195,6 +230,20 @@ def update_turno(
                 status_code=400,
                 detail="Ya existe un turno en ese horario"
             )
+    
+    # Igual que al crear: si el turno no tiene paciente vinculado, el DNI lo busca o lo crea
+    paciente_id = turno.paciente_id if 'paciente_id' in turno.model_fields_set else turno_actual.paciente_id
+    if turno.dni_paciente and not paciente_id:
+        paciente = TurnosService.buscar_o_crear_paciente(
+            db=db,
+            usuario_id=tenant.user_id,
+            dni=turno.dni_paciente,
+            nombre=turno.nombre_paciente or turno_actual.nombre_paciente or "",
+            apellido=turno.apellido_paciente or turno_actual.apellido_paciente or "",
+            telefono=turno.telefono_paciente or turno_actual.telefono_paciente,
+            email=turno.email_paciente
+        )
+        turno.paciente_id = paciente.id
     
     updated = turnos_repo.update_turno(db, turno_id, turno, tenant.user_id)
     if not updated:
@@ -219,6 +268,7 @@ def delete_turno(
 def cancelar_turno(
     turno_id: int,
     request: CancelarTurnoRequest,
+    background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(get_current_user),
     _ = Depends(require_roles()),
@@ -229,22 +279,8 @@ def cancelar_turno(
     if not turno:
         raise HTTPException(status_code=404, detail="Turno no encontrado")
     
-    # Enviar notificación automática de cancelación
-    try:
-        logger.info(f"📱 Intentando enviar notificación de cancelación para turno {turno.id}")
-        result = RecordatoriosService.enviar_cancelacion_turno(
-            db=db,
-            turno=turno,
-            motivo=request.motivo,
-            metodo="whatsapp"  # Usar WhatsApp
-        )
-        logger.info(f"✅ Resultado envío cancelación: {result}")
-    except Exception as e:
-        # No fallar si el envío de notificación tiene problemas
-        # El turno se canceló exitosamente de todos modos
-        logger.error(f"❌ Error al enviar notificación de cancelación: {e}")
-        import traceback
-        logger.error(f"Traceback: {traceback.format_exc()}")
+    # Enviar aviso automático de cancelación por WhatsApp
+    _programar_aviso(background_tasks, RecordatoriosService.avisar_cancelacion, turno, request.motivo)
     
     return turno
 
@@ -374,55 +410,21 @@ def get_estadisticas(
 
 # ==================== Rutas públicas (reserva de turnos) ====================
 
+# Las rutas viejas por usuario_id quedaron dadas de baja: el número es adivinable y seguían
+# funcionando aunque el profesional desactivara su enlace. Se reserva solo con /publico/link/{token}.
+_ENLACE_DADO_DE_BAJA = "Este enlace ya no se usa. Pedile al consultorio el enlace nuevo para reservar."
+
+
 @router.get("/publico/{usuario_id}/disponibilidad", response_model=DisponibilidadResponse)
-def get_disponibilidad_publica(
-    usuario_id: int,
-    fecha_desde: date = Query(...),
-    fecha_hasta: date = Query(...),
-    duracion_minutos: int = Query(...),
-    db: Session = Depends(get_db),
-):
-    """Obtiene slots disponibles (ruta pública para pacientes)"""
-    return TurnosService.obtener_slots_disponibles(
-        db=db,
-        usuario_id=usuario_id,
-        fecha_desde=fecha_desde,
-        fecha_hasta=fecha_hasta,
-        duracion_minutos=duracion_minutos,
-    )
+def get_disponibilidad_publica(usuario_id: int):
+    """Dada de baja: usar /publico/link/{token}/disponibilidad"""
+    raise HTTPException(status_code=410, detail=_ENLACE_DADO_DE_BAJA)
 
 
 @router.post("/publico/{usuario_id}/reservar", response_model=TurnoResponsePublic)
-def reservar_turno_publico(
-    usuario_id: int,
-    turno: TurnoCreatePublic,
-    db: Session = Depends(get_db),
-):
-    """Reserva un turno desde el formulario público"""
-    # Validar que el turno se puede reservar
-    TurnosService.validar_turno_publico(
-        db=db,
-        usuario_id=usuario_id,
-        fecha=turno.fecha,
-        hora_inicio=turno.hora_inicio,
-        duracion_minutos=turno.duracion_minutos,
-    )
-    
-    # Generar token único
-    token = TurnosService.generar_token_reserva()
-    
-    # Crear el turno
-    turno_creado = turnos_repo.create_turno_publico(
-        db=db,
-        dto=turno,
-        usuario_id=usuario_id,
-        token=token,
-    )
-    
-    # No se envía confirmación automática
-    # Solo se enviará recordatorio 24hs antes vía cron job
-    
-    return turno_creado
+def reservar_turno_publico(usuario_id: int):
+    """Dada de baja: usar /publico/link/{token}/reservar"""
+    raise HTTPException(status_code=410, detail=_ENLACE_DADO_DE_BAJA)
 
 
 @router.get("/publico/reserva/{token}", response_model=TurnoResponsePublic)
@@ -464,7 +466,7 @@ def cancelar_turno_publico(
     if turno.estado in ('cancelado', 'completado'):
         raise HTTPException(
             status_code=400,
-            detail=f"No se puede cancelar un turno con estado '{turno.estado}'"
+            detail=f"No se puede cancelar un turno con estado '{turno.estado.value}'"
         )
     
     turno.estado = 'cancelado'
@@ -495,8 +497,7 @@ def get_link_info(
         raise HTTPException(status_code=400, detail="Este enlace fue desactivado.")
     
     # Verificar expiración si está configurada
-    from datetime import datetime
-    if link.fecha_expiracion and datetime.now() > link.fecha_expiracion:
+    if _link_vencido(link):
         raise HTTPException(status_code=400, detail="Este enlace venció.")
     
     # Construir nombre profesional
@@ -530,8 +531,7 @@ def get_disponibilidad_por_token(
         raise HTTPException(status_code=400, detail="Este enlace fue desactivado.")
     
     # Verificar expiración
-    from datetime import datetime
-    if link.fecha_expiracion and datetime.now() > link.fecha_expiracion:
+    if _link_vencido(link):
         raise HTTPException(status_code=400, detail="Este enlace venció.")
     
     # Obtener slots disponibles con la duración pre-configurada del link
@@ -560,14 +560,14 @@ def reservar_turno_con_token(
         raise HTTPException(status_code=400, detail="Este enlace fue desactivado.")
     
     # Verificar expiración
-    from datetime import datetime
-    if link.fecha_expiracion and datetime.now() > link.fecha_expiracion:
+    if _link_vencido(link):
         raise HTTPException(status_code=400, detail="Este enlace venció.")
     
     # Forzar la duración del link (no permitir que el cliente la cambie)
     turno.duracion_minutos = link.duracion_minutos
     
     # Validar que el turno se puede reservar
+    turnos_repo.bloquear_agenda(db, link.usuario_id)
     TurnosService.validar_turno_publico(
         db=db,
         usuario_id=link.usuario_id,

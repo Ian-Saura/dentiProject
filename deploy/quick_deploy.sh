@@ -3,10 +3,25 @@
 # 🚀 QUICK DEPLOY - Deploy individual files without rebuild
 # This is 10-20x faster than full rebuild
 
-VPS_USER="root"
-VPS_IP="66.97.44.23"
-VPS_PORT="5661"
-VPS_PASSWORD="EfHrx&0P1U3aFb"
+# Datos del VPS: salen de deploy/deploy.env (ignorado por git) o, si no existe, del entorno.
+DEPLOY_ENV="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/deploy.env"
+if [ -f "$DEPLOY_ENV" ]; then . "$DEPLOY_ENV"; fi
+for var in VPS_USER VPS_IP VPS_PORT; do
+    if [ -z "${!var}" ]; then
+        echo "Falta $var. Creá deploy/deploy.env copiando deploy/deploy.env.example y completalo." >&2
+        exit 1
+    fi
+done
+
+# Sin VPS_PASSWORD se usan claves SSH (recomendado). Con contraseña, sshpass -e la lee del
+# entorno para que no quede a la vista en la lista de procesos.
+con_acceso() {
+    if [ -n "$VPS_PASSWORD" ]; then
+        SSHPASS="$VPS_PASSWORD" sshpass -e "$@"
+    else
+        "$@"
+    fi
+}
 PROJECT_DIR="/root/dentiproject"
 
 # Colors
@@ -60,14 +75,14 @@ echo "✅ Tarball created: $(du -h quick_deploy.tar.gz | cut -f1)"
 # Copy to server
 echo ""
 echo "📤 Copying to server..."
-sshpass -p "$VPS_PASSWORD" scp -P $VPS_PORT -o StrictHostKeyChecking=no \
+con_acceso scp -P $VPS_PORT -o StrictHostKeyChecking=accept-new \
     quick_deploy.tar.gz ${VPS_USER}@${VPS_IP}:/tmp/
 echo "✅ Files copied"
 
 # Deploy on server
 echo ""
 echo "🚀 Deploying on server..."
-sshpass -p "$VPS_PASSWORD" ssh -p $VPS_PORT -o StrictHostKeyChecking=no \
+con_acceso ssh -p $VPS_PORT -o StrictHostKeyChecking=accept-new \
     ${VPS_USER}@${VPS_IP} << ENDSSH
 set -e
 cd ${PROJECT_DIR}

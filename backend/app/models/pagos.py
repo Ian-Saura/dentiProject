@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import date, datetime
 from typing import Optional
 
-from sqlalchemy import DECIMAL, Date, DateTime, ForeignKey, Integer, String
+from sqlalchemy import DECIMAL, Date, DateTime, ForeignKey, Index, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
@@ -11,6 +11,12 @@ from app.db.base import Base
 
 class Pago(Base):
     __tablename__ = "pagos"
+    __table_args__ = (
+        Index("idx_pagos_usuario", "usuario_id"),
+        Index("idx_pagos_paciente", "paciente_id"),
+        Index("idx_pagos_consulta", "consulta_id"),
+        Index("idx_pagos_presupuesto", "presupuesto_id"),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     usuario_id: Mapped[int] = mapped_column(Integer, ForeignKey("usuarios.id", ondelete="CASCADE"), nullable=False)

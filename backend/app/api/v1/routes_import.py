@@ -2,7 +2,8 @@ from __future__ import annotations
 
 from typing import Optional
 
-from fastapi import APIRouter, Depends, File, Form, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from loguru import logger
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
@@ -40,54 +41,37 @@ def import_csv(
     Returns:
         Diccionario con resultado de la importación
     """
+    # Validar tipo de archivo
+    if not (file.filename or "").lower().endswith('.csv'):
+        raise HTTPException(status_code=400, detail="Solo se permiten archivos CSV")
+    
+    # Validar tamaño de archivo (máximo 10MB)
+    MAX_FILE_SIZE = 10 * 1024 * 1024  # 10MB
+    content = file.file.read(MAX_FILE_SIZE + 1)
+    
+    if len(content) > MAX_FILE_SIZE:
+        raise HTTPException(
+            status_code=413, detail="El archivo supera el tamaño máximo permitido (10 MB)"
+        )
+    
+    if not content:
+        raise HTTPException(status_code=400, detail="El archivo está vacío")
+    
+    tenant = TenantContext(current_user)
     try:
-        # Validar tipo de archivo
-        if not file.filename.endswith('.csv'):
-            return {
-                "migrados": 0,
-                "errores": 1,
-                "total_ars": 0,
-                "error": "Solo se permiten archivos CSV"
-            }
-        
-        # Validar tamaño de archivo (máximo 10MB)
-        MAX_FILE_SIZE = 10 * 1024 * 1024  # 10MB
-        content = file.file.read()
-        
-        if len(content) > MAX_FILE_SIZE:
-            return {
-                "migrados": 0,
-                "errores": 1,
-                "total_ars": 0,
-                "error": "El archivo excede el tamaño máximo permitido (10MB)"
-            }
-        
-        if not content:
-            return {
-                "migrados": 0,
-                "errores": 1,
-                "total_ars": 0,
-                "error": "El archivo está vacío"
-            }
-        
-        tenant = TenantContext(current_user)
-        result = ImportCsvService.importar_csv(
+        return ImportCsvService.importar_csv(
             db, tenant.user_id, content, col_paciente, col_tratamiento, col_monto, col_fecha, col_medio_pago
         )
-        
-        return result
-        
-    except Exception as e:
-        import traceback
-        print(f"Error en importación CSV: {str(e)}")
-        print(traceback.format_exc())
-        return {
-            "migrados": 0,
-            "errores": 1,
-            "total_ars": 0,
-            "error": f"Error al procesar archivo: {str(e)}"
-        }
-
+    except HTTPException:
+        raise
+    except Exception:
+        db.rollback()
+        # El detalle va solo al log: puede traer SQL y datos de pacientes
+        logger.exception("Error en la importación CSV")
+        raise HTTPException(
+            status_code=500,
+            detail="No se pudo importar el archivo y no se guardó ninguna fila. Probá de nuevo.",
+        )
 
 
 @router.post("/clear-hashes")

@@ -137,7 +137,7 @@ dentiProject/
 
 **Backend** (`backend/env.docker`):
 ```env
-DATABASE_URL=postgresql+asyncpg://denti_user:denti_pass@db:5432/consultorio_db
+DATABASE_URL=postgresql+asyncpg://denti_user:<POSTGRES_PASSWORD>@db:5432/consultorio_db
 JWT_SECRET_KEY=super-secret-key-change-in-production
 CORS_ORIGINS=http://localhost:3000,http://localhost
 ```
@@ -147,7 +147,7 @@ CORS_ORIGINS=http://localhost:3000,http://localhost
 - **Port**: 5432
 - **Database**: consultorio_db
 - **User**: denti_user
-- **Password**: denti_pass
+- **Password**: la de `POSTGRES_PASSWORD` en el archivo `.env` (ver `.env.example`)
 
 ---
 

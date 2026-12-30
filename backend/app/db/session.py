@@ -19,7 +19,21 @@ def _postgres_url(url: str) -> str:
     return url
 
 
-engine = create_engine(_postgres_url(settings.sync_database_url), pool_pre_ping=True)
+def _pool_options(url: str) -> dict:
+    """Los handlers síncronos corren en un threadpool de hasta 40 hilos y cada uno usa una
+    conexión: con el pool por defecto (5 + 10) se quedaban esperando. SQLite (tests) no acepta
+    estas opciones."""
+    if url.startswith("sqlite"):
+        return {}
+    # Sin connect_timeout, si la base no responde cada pedido queda colgado para siempre
+    return {"pool_size": 10, "max_overflow": 20, "connect_args": {"connect_timeout": 10}}
+
+
+engine = create_engine(
+    _postgres_url(settings.sync_database_url),
+    pool_pre_ping=True,
+    **_pool_options(settings.sync_database_url),
+)
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
 

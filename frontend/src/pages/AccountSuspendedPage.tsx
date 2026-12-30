@@ -1,8 +1,11 @@
 import React from 'react';
 import { motion } from 'framer-motion';
-import { AlertTriangle, CreditCard, Mail } from 'lucide-react';
+import { AlertTriangle, CreditCard, LogOut, Mail } from 'lucide-react';
+import { useAuth } from '@/contexts/AuthContext';
 
 const AccountSuspendedPage: React.FC = () => {
+  const { logout } = useAuth();
+
   const handlePayment = () => {
     window.open('https://www.mercadopago.com.ar/subscriptions/checkout?preapproval_plan_id=e3cbe4338d4d424abb2b4b3da6d229e1', '_blank');
   };
@@ -44,7 +47,7 @@ const AccountSuspendedPage: React.FC = () => {
               </li>
               <li className="flex items-center gap-2">
                 <span className="text-green-600">✓</span>
-                Analytics avanzados en tiempo real
+                Análisis avanzados en tiempo real
               </li>
               <li className="flex items-center gap-2">
                 <span className="text-green-600">✓</span>
@@ -88,6 +91,14 @@ const AccountSuspendedPage: React.FC = () => {
                 <Mail className="h-4 w-4" />
                 info@manny.com.ar
               </a>
+              <button
+                type="button"
+                onClick={logout}
+                className="mt-2 text-gray-500 hover:text-gray-700 font-medium flex items-center justify-center gap-2 transition-colors"
+              >
+                <LogOut className="h-4 w-4" />
+                Cerrar sesión
+              </button>
             </div>
           </div>
         </div>

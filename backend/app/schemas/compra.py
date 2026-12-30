@@ -1,9 +1,9 @@
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime
 from typing import Optional
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
 class CompraCreate(BaseModel):
@@ -43,5 +43,11 @@ class CompraOut(BaseModel):
     fecha_vencimiento: Optional[date]
     observaciones: Optional[str]
     fecha_creacion: date
+
+    @field_validator('fecha_creacion', mode='before')
+    @classmethod
+    def solo_fecha(cls, v):
+        # La columna guarda fecha y hora, y pydantic no la acepta como date
+        return v.date() if isinstance(v, datetime) else v
 
     model_config = {"from_attributes": True}

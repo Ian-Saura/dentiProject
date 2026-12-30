@@ -32,7 +32,7 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
   const location = useLocation();
 
   const navigation = [
-    { name: 'Dashboard', href: '/', icon: Home },
+    { name: 'Panel', href: '/', icon: Home },
     { name: 'Prestaciones', href: '/prestaciones', icon: Calendar },
     { name: 'Turnos', href: '/turnos', icon: Clock },
     { name: 'Pacientes', href: '/pacientes', icon: Users },
@@ -41,8 +41,8 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
     { name: 'Configuración', href: '/configuracion', icon: Settings },
     { name: 'Importar Datos', href: '/import', icon: Upload },
     { name: 'Mi Suscripción', href: '/subscription', icon: CreditCard },
-    { name: 'Ayuda / FAQs', href: '/faqs', icon: HelpCircle },
-    ...(isAdmin ? [{ name: 'Admin Panel', href: '/admin', icon: Shield }] : []),
+    { name: 'Ayuda', href: '/faqs', icon: HelpCircle },
+    ...(isAdmin ? [{ name: 'Administración', href: '/admin', icon: Shield }] : []),
   ];
 
 
@@ -80,7 +80,7 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
                   </div>
                   <span className="text-xl font-bold text-white">Manny</span>
                 </div>
-                <button onClick={() => setSidebarOpen(false)} className="text-white/70 hover:text-white transition-colors">
+                <button type="button" onClick={() => setSidebarOpen(false)} aria-label="Cerrar menú" title="Cerrar menú" className="text-white/70 hover:text-white transition-colors">
                   <X className="h-6 w-6" />
                 </button>
               </div>
@@ -132,7 +132,7 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
       </AnimatePresence>
 
       {/* Desktop sidebar */}
-      <div className="hidden lg:fixed lg:inset-y-0 lg:flex lg:w-64 lg:flex-col">
+      <div className="hidden lg:fixed lg:bottom-0 lg:top-[var(--alto-aviso,0px)] lg:flex lg:w-64 lg:flex-col">
         <div className="flex flex-col flex-grow bg-white/80 backdrop-blur-xl border-r border-gray-200/50 shadow-soft">
           <div className="flex h-16 items-center px-6 border-b border-gray-200/50">
             <div className="flex items-center space-x-2">
@@ -210,11 +210,13 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
       {/* Main content */}
       <div className="lg:pl-64">
         {/* Top bar */}
-        <div className="sticky top-0 z-30 flex h-16 items-center gap-x-4 border-b border-gray-200/50 bg-white/80 backdrop-blur-xl px-4 shadow-sm sm:gap-x-6 sm:px-6 lg:px-8">
+        <div className="sticky top-[var(--alto-aviso,0px)] z-30 flex h-16 items-center gap-x-4 border-b border-gray-200/50 bg-white/80 backdrop-blur-xl px-4 shadow-sm sm:gap-x-6 sm:px-6 lg:px-8">
           <button
             type="button"
             className="-m-2.5 p-2.5 text-gray-700 lg:hidden hover:bg-gray-100 rounded-lg transition-colors"
             onClick={() => setSidebarOpen(true)}
+            aria-label="Abrir menú"
+            title="Abrir menú"
           >
             <Menu className="h-6 w-6" />
           </button>
@@ -244,7 +246,7 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.3 }}
-          className="py-6"
+          className="pb-24 pt-6"
         >
           <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
             {children}

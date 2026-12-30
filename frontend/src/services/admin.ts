@@ -1,4 +1,5 @@
 import api from './api';
+import { User } from '@/types';
 
 export interface UserWithRole {
   id: number;
@@ -99,7 +100,7 @@ export const adminService = {
     return response.data;
   },
 
-  async impersonateUser(userId: number): Promise<{ access_token: string; user: any }> {
+  async impersonateUser(userId: number): Promise<{ access_token: string; user: User }> {
     const response = await api.post(`/admin/users/${userId}/impersonate`);
     return response.data;
   },

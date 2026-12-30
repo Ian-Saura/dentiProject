@@ -23,7 +23,7 @@ const UpgradeBanner: React.FC<UpgradeBannerProps> = ({ diasRestantes, onUpgrade 
           <div>
             <h3 className="text-xl font-bold flex items-center gap-2">
               <Zap className="h-5 w-5" />
-              Trial Activo
+              Prueba gratuita activa
             </h3>
             <p className="text-white/90 text-sm">
               {diasRestantes === 0 ? (
@@ -37,6 +37,7 @@ const UpgradeBanner: React.FC<UpgradeBannerProps> = ({ diasRestantes, onUpgrade 
           </div>
         </div>
         <button
+          type="button"
           onClick={onUpgrade}
           className="bg-white text-purple-600 px-6 py-3 rounded-full font-bold hover:bg-opacity-90 transition-all transform hover:scale-[1.02] flex items-center gap-2 shadow-lg"
         >

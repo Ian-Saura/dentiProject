@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { formatMontoAR } from '@/utils/dinero';
 import { useQuery } from 'react-query';
-import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
-import { pacientesService, consultasService, presupuestosService, pagosService } from '@/services';
+import { useLocation, useParams, useNavigate, useSearchParams } from 'react-router-dom';
+import { pacientesService, consultasService, presupuestosService, pagosService, turnosService } from '@/services';
 import LoadingSpinner from '@/components/LoadingSpinner';
 import AnimatedCard from '@/components/AnimatedCard';
 import Odontograma from '@/components/Odontograma';
@@ -13,15 +14,72 @@ import AddPacienteModal from '@/components/AddPacienteModal';
 import AddPresupuestoModal from '@/components/AddPresupuestoModal';
 import RegistrarPagoModal from '@/components/RegistrarPagoModal';
 import TratamientosPreviosModal from '@/components/TratamientosPreviosModal';
-import { DeudaTratamiento, Presupuesto } from '@/types';
+import AceptarPresupuestoModal from '@/components/AceptarPresupuestoModal';
+import { Consulta, DeudaTratamiento, Presupuesto } from '@/types';
 import QuickAppointmentModal from '@/components/QuickAppointmentModal';
 import toast from 'react-hot-toast';
 import { formatDateToDDMMYYYY, calculateAge, formatDateToShortLocal, formatDateToLongLocal } from '@/utils/dateFormat';
 import { confirmDialog } from '@/components/ConfirmDialog';
+import { useAppMode } from '@/contexts/AppModeContext';
+import { mostrarErrorDeApi } from '@/services/pacientes';
+import { hoyLocalISO, parseFechaLocal } from '@/utils/fechas';
+
+// Cuántas prestaciones se muestran de entrada y cuántas suma cada "Mostrar más".
+const HISTORIAL_POR_TANDA = 20;
+
+const SIN_CONSULTAS: Consulta[] = [];
+
+// El mismo corte que las clases md: de Tailwind.
+const PANTALLA_ANCHA = '(min-width: 768px)';
+
+const usePantallaAncha = (): boolean => {
+  const [ancha, setAncha] = useState(() => window.matchMedia(PANTALLA_ANCHA).matches);
+  useEffect(() => {
+    const media = window.matchMedia(PANTALLA_ANCHA);
+    const actualizar = () => setAncha(media.matches);
+    actualizar();
+    media.addEventListener('change', actualizar);
+    return () => media.removeEventListener('change', actualizar);
+  }, []);
+  return ancha;
+};
+
+/** Enter o espacio sobre el elemento enfocado, sin contar los botones que tenga adentro. */
+const alActivarConTeclado = (accion: () => void) => (e: React.KeyboardEvent) => {
+  if (e.target !== e.currentTarget || (e.key !== 'Enter' && e.key !== ' ')) return;
+  e.preventDefault();
+  accion();
+};
+
+/**
+ * Número para wa.me. Los argentinos van como 549 + código de área + número; si no se puede
+ * armar con seguridad (por ejemplo, falta el código de área) se dejan los dígitos como están.
+ */
+const numeroWhatsApp = (telefono: string): string => {
+  const digitos = telefono.replace(/\D/g, '');
+  let nacional = digitos.replace(/^00/, '');
+  if (nacional.startsWith('54') && nacional.length >= 12) nacional = nacional.slice(2);
+  else if (telefono.trim().startsWith('+') || digitos.startsWith('00')) return nacional;
+
+  if (nacional.startsWith('9') && nacional.length >= 11) nacional = nacional.slice(1);
+  nacional = nacional.replace(/^0/, '');
+
+  // "11 15 2345-6789": el 15 va después del código de área (11, o 3 o 4 cifras en el resto del país).
+  if (nacional.length === 12) {
+    const largosDeArea = nacional.startsWith('11') ? [2] : [3, 4];
+    const area = largosDeArea.find((largo) => nacional.slice(largo, largo + 2) === '15');
+    if (area) nacional = nacional.slice(0, area) + nacional.slice(area + 2);
+  }
+
+  return /^(11|2\d|3\d)\d{8}$/.test(nacional) ? `549${nacional}` : digitos;
+};
 
 const PatientDashboardPage: React.FC = () => {
   const { patientId: patientIdParam } = useParams<{ patientId: string }>();
   const navigate = useNavigate();
+  const location = useLocation();
+  const { mode } = useAppMode();
+  const pantallaAncha = usePantallaAncha();
   const [searchParams, setSearchParams] = useSearchParams();
   const [selectedPeriod, setSelectedPeriod] = useState('all');
   const [showClinicalModal, setShowClinicalModal] = useState(false);
@@ -35,6 +93,9 @@ const PatientDashboardPage: React.FC = () => {
   const [clinicalNotes, setClinicalNotes] = useState<any[]>([]);
   const [showPresupuestoModal, setShowPresupuestoModal] = useState(false);
   const [editingPresupuesto, setEditingPresupuesto] = useState<Presupuesto | null>(null);
+  const [presupuestoAAceptar, setPresupuestoAAceptar] = useState<Presupuesto | null>(null);
+  const [descargandoPdfId, setDescargandoPdfId] = useState<number | null>(null);
+  const [rechazandoId, setRechazandoId] = useState<number | null>(null);
   const [showPagoModal, setShowPagoModal] = useState(false);
   const [pagoTratamiento, setPagoTratamiento] = useState<DeudaTratamiento | null>(null);
   const [showTratamientosPreviosModal, setShowTratamientosPreviosModal] = useState(false);
@@ -42,8 +103,13 @@ const PatientDashboardPage: React.FC = () => {
 
   const patientId = patientIdParam ? parseInt(patientIdParam, 10) : null;
 
+  const volverALaLista = () => {
+    const listaSearch = (location.state as { listaSearch?: string } | null)?.listaSearch;
+    navigate(`/${mode}/pacientes${listaSearch ? `?${listaSearch}` : ''}`);
+  };
+
   // Fetch patient by ID directly
-  const { data: currentPatient, refetch: refetchPatients, isLoading: loadingPatients } = useQuery(
+  const { data: currentPatient, refetch: refetchPatients, isLoading: loadingPatients, error: patientError } = useQuery(
     ['paciente', patientId],
     () => pacientesService.getPaciente(patientId!),
     {
@@ -54,7 +120,7 @@ const PatientDashboardPage: React.FC = () => {
   const patientName = currentPatient ? `${currentPatient.nombre} ${currentPatient.apellido}` : null;
 
   // Fetch patient consultations by ID
-  const { data: consultas = [], isLoading: loadingConsultas, refetch: refetchConsultas } = useQuery(
+  const { data: consultas = SIN_CONSULTAS, isLoading: loadingConsultas, isError: consultasError, refetch: refetchConsultas } = useQuery(
     ['patient-consultas', patientId],
     () => {
       if (patientId) {
@@ -67,54 +133,98 @@ const PatientDashboardPage: React.FC = () => {
     }
   );
 
-  const { data: presupuestos = [], refetch: refetchPresupuestos } = useQuery(
+  const { data: presupuestos = [], isError: presupuestosError, refetch: refetchPresupuestos } = useQuery(
     ['patient-presupuestos', patientId],
     () => presupuestosService.getPresupuestos({ paciente_id: patientId!, limit: 100 }),
     { enabled: !!patientId }
   );
 
-  const { data: deudaResumen, refetch: refetchDeuda } = useQuery(
+  // Turnos de hoy en adelante, para mostrar el próximo en la ficha
+  const { data: turnosFuturos, refetch: refetchTurnos } = useQuery(
+    ['turnos-paciente', patientId],
+    () => turnosService.getTurnos({ paciente_id: patientId!, fecha_desde: hoyLocalISO(), limit: 50 }),
+    { enabled: !!patientId }
+  );
+
+  const { data: deudaResumen } = useQuery(
     ['deuda-resumen', patientId],
     () => pagosService.getResumen(patientId!),
     { enabled: !!patientId }
   );
 
-  React.useEffect(() => {
+  useEffect(() => {
     if (searchParams.get('nuevoPresupuesto') === '1') {
       setEditingPresupuesto(null);
       setShowPresupuestoModal(true);
       searchParams.delete('nuevoPresupuesto');
-      setSearchParams(searchParams, { replace: true });
+      // Conservar el state: ahí viene la búsqueda de la lista a la que hay que volver.
+      setSearchParams(searchParams, { replace: true, state: location.state });
     }
-  }, [searchParams, setSearchParams]);
+  }, [searchParams, setSearchParams, location.state]);
 
-  // Get next upcoming appointment (consultas pendientes)
-  const nextAppointment = consultas
-    .filter(c => {
-      const consultaDate = new Date(c.fecha_consulta);
-      return consultaDate > new Date() && c.estado === 'pendiente';
-    })
-    .sort((a, b) => new Date(a.fecha_consulta).getTime() - new Date(b.fecha_consulta).getTime())[0];
+  // Próximo turno agendado que sigue en pie (la lista ya viene ordenada por fecha y hora)
+  const nextAppointment = useMemo(
+    () => turnosFuturos?.turnos.find((t) => t.estado === 'reservado' || t.estado === 'confirmado'),
+    [turnosFuturos]
+  );
 
-  // Filter consultations by period (always calculate, even if loading)
-  const filteredConsultas = consultas.filter(consulta => {
-    if (selectedPeriod === 'all') return true;
-    
-    const consultaDate = new Date(consulta.fecha_consulta);
+  // Prestaciones del período, de la más nueva a la más vieja. Se arma una sola vez y la usan todas las secciones.
+  const filteredConsultas = useMemo(() => {
     const now = new Date();
-    
-    switch (selectedPeriod) {
-      case 'month':
-        return consultaDate.getMonth() === now.getMonth() && consultaDate.getFullYear() === now.getFullYear();
-      case 'quarter':
-        const quarterStart = new Date(now.getFullYear(), Math.floor(now.getMonth() / 3) * 3, 1);
-        return consultaDate >= quarterStart;
-      case 'year':
-        return consultaDate.getFullYear() === now.getFullYear();
-      default:
-        return true;
-    }
-  });
+    const quarterStart = new Date(now.getFullYear(), Math.floor(now.getMonth() / 3) * 3, 1);
+
+    return consultas
+      .filter((consulta) => {
+        if (selectedPeriod === 'all') return true;
+        const consultaDate = parseFechaLocal(consulta.fecha_consulta);
+        if (!consultaDate) return false;
+
+        switch (selectedPeriod) {
+          case 'month':
+            return consultaDate.getMonth() === now.getMonth() && consultaDate.getFullYear() === now.getFullYear();
+          case 'quarter':
+            return consultaDate >= quarterStart;
+          case 'year':
+            return consultaDate.getFullYear() === now.getFullYear();
+          default:
+            return true;
+        }
+      })
+      // Las fechas son YYYY-MM-DD: ordenarlas como texto da el orden cronológico.
+      .sort((a, b) => b.fecha_consulta.localeCompare(a.fecha_consulta));
+  }, [consultas, selectedPeriod]);
+
+  // Cuántas prestaciones se muestran en cada sección; vuelve a la primera tanda al cambiar de período o de paciente.
+  const historialKey = `${patientId}|${selectedPeriod}`;
+  const [tandas, setTandas] = useState({ key: historialKey, linea: HISTORIAL_POR_TANDA, historial: HISTORIAL_POR_TANDA });
+  const tandasActuales =
+    tandas.key === historialKey
+      ? tandas
+      : { key: historialKey, linea: HISTORIAL_POR_TANDA, historial: HISTORIAL_POR_TANDA };
+  const consultasLinea = filteredConsultas.slice(0, tandasActuales.linea);
+  const consultasHistorial = filteredConsultas.slice(0, tandasActuales.historial);
+  const mostrarMas = (seccion: 'linea' | 'historial') =>
+    setTandas({ ...tandasActuales, [seccion]: tandasActuales[seccion] + HISTORIAL_POR_TANDA });
+
+  const botonMostrarMas = (seccion: 'linea' | 'historial') =>
+    filteredConsultas.length > tandasActuales[seccion] && (
+      <div className="mt-4 flex flex-col items-center gap-2">
+        <p className="text-sm text-gray-600">
+          Mostrando {tandasActuales[seccion]} de {filteredConsultas.length} prestaciones
+        </p>
+        <button
+          onClick={() => mostrarMas(seccion)}
+          className="px-4 py-2 border border-gray-300 rounded-lg text-sm font-medium text-gray-700 bg-white hover:bg-gray-50 transition-colors"
+        >
+          Mostrar más
+        </button>
+      </div>
+    );
+
+  const abrirDetalle = (consulta: Consulta) => {
+    setSelectedConsulta(consulta);
+    setShowConsultaDetailsModal(true);
+  };
 
   // Calculate statistics (for charts)
   const totalConsultas = filteredConsultas.length;
@@ -134,8 +244,39 @@ const PatientDashboardPage: React.FC = () => {
       await pacientesService.updateTratamientosPrevios(patientId, lista.filter((_, i) => i !== index));
       toast.success('Tratamiento previo eliminado');
       refetchPatients();
-    } catch {
-      toast.error('No se pudo eliminar el tratamiento previo');
+    } catch (error) {
+      mostrarErrorDeApi(error, 'No se pudo eliminar el tratamiento previo');
+    }
+  };
+
+  const handleDescargarPdf = async (presupuesto: Presupuesto) => {
+    setDescargandoPdfId(presupuesto.id);
+    try {
+      await presupuestosService.downloadPdf(presupuesto.id, presupuesto.titulo);
+    } catch (error) {
+      mostrarErrorDeApi(error, 'No se pudo descargar el PDF. Probá de nuevo.');
+    } finally {
+      setDescargandoPdfId(null);
+    }
+  };
+
+  const handleRechazarPresupuesto = async (presupuesto: Presupuesto) => {
+    const confirmed = await confirmDialog({
+      title: `¿Rechazar el presupuesto "${presupuesto.titulo}"?`,
+      message: 'Queda guardado como rechazado y ya no se puede editar ni aceptar.',
+      confirmLabel: 'Rechazar',
+      tone: 'danger',
+    });
+    if (!confirmed) return;
+    setRechazandoId(presupuesto.id);
+    try {
+      await presupuestosService.updatePresupuesto(presupuesto.id, { estado: 'rechazado' });
+      toast.success('Presupuesto rechazado');
+      refetchPresupuestos();
+    } catch (error) {
+      mostrarErrorDeApi(error, 'No se pudo rechazar el presupuesto');
+    } finally {
+      setRechazandoId(null);
     }
   };
 
@@ -150,15 +291,15 @@ const PatientDashboardPage: React.FC = () => {
   };
   
   // Get treatment frequency
-  const tratamientos = filteredConsultas.reduce((acc, consulta) => {
+  const tratamientos = useMemo(() => filteredConsultas.reduce((acc, consulta) => {
     const tratamiento = consulta.prestacion_usuario?.nombre_personalizado || 'Sin especificar';
     acc[tratamiento] = (acc[tratamiento] || 0) + 1;
     return acc;
-  }, {} as Record<string, number>);
+  }, {} as Record<string, number>), [filteredConsultas]);
 
 
   // Get treated teeth from all consultations
-  const treatedTeeth = React.useMemo(() => {
+  const treatedTeeth = useMemo(() => {
     const teeth = new Set<number>();
     filteredConsultas.forEach(consulta => {
       if (consulta.dientes_tratados && Array.isArray(consulta.dientes_tratados)) {
@@ -169,20 +310,13 @@ const PatientDashboardPage: React.FC = () => {
   }, [filteredConsultas]);
 
   // Get payment methods
-  const mediosPago = filteredConsultas.reduce((acc, consulta) => {
+  const mediosPago = useMemo(() => filteredConsultas.reduce((acc, consulta) => {
     acc[consulta.medio_pago] = (acc[consulta.medio_pago] || 0) + 1;
     return acc;
-  }, {} as Record<string, number>);
-
-  // Get first and last consultation dates (commented out for now, may be useful later)
-  // const sortedConsultas = [...filteredConsultas].sort((a, b) => 
-  //   new Date(a.fecha_consulta).getTime() - new Date(b.fecha_consulta).getTime()
-  // );
-  // const primeraConsulta = sortedConsultas[0];
-  // const ultimaConsulta = sortedConsultas[sortedConsultas.length - 1];
+  }, {} as Record<string, number>), [filteredConsultas]);
 
   // Early returns AFTER all hooks
-  if (loadingConsultas) {
+  if (loadingPatients || loadingConsultas) {
     return (
       <div className="flex items-center justify-center h-64">
         <LoadingSpinner size="lg" />
@@ -190,13 +324,38 @@ const PatientDashboardPage: React.FC = () => {
     );
   }
 
-  if (!patientName) {
+  if (!currentPatient) {
+    // Un id que no es un número tampoco es un paciente: la consulta ni se llega a hacer.
+    const noExiste = !patientError || (patientError as { response?: { status?: number } }).response?.status === 404;
     return (
       <div className="text-center py-12">
-        <h3 className="text-lg font-medium text-gray-900 mb-2">Paciente no encontrado</h3>
-        <button onClick={() => navigate('/pacientes')} className="btn-primary">
-          Volver a Pacientes
-        </button>
+        <h3 className="text-lg font-medium text-gray-900 mb-2">
+          {noExiste ? 'Paciente no encontrado' : 'No se pudo cargar el paciente'}
+        </h3>
+        {!noExiste && <p className="text-gray-600 mb-4">Revisá tu conexión y probá de nuevo.</p>}
+        <div className="flex flex-wrap justify-center gap-3">
+          {!noExiste && (
+            <button
+              onClick={() => {
+                refetchPatients();
+                if (consultasError) refetchConsultas();
+              }}
+              className="btn-primary"
+            >
+              Reintentar
+            </button>
+          )}
+          <button
+            onClick={volverALaLista}
+            className={
+              noExiste
+                ? 'btn-primary'
+                : 'px-4 py-2 border border-gray-300 rounded-lg text-sm font-medium text-gray-700 bg-white hover:bg-gray-50 transition-colors'
+            }
+          >
+            Volver a Pacientes
+          </button>
+        </div>
       </div>
     );
   }
@@ -217,7 +376,9 @@ const PatientDashboardPage: React.FC = () => {
             <motion.button
               whileHover={{ scale: 1.01 }}
               whileTap={{ scale: 0.98 }}
-              onClick={() => navigate('/pacientes')}
+              onClick={volverALaLista}
+              aria-label="Volver a Pacientes"
+              title="Volver a Pacientes"
               className="p-2 bg-white/20 hover:bg-white/30 rounded-xl transition-colors backdrop-blur-sm"
             >
               <ArrowLeft className="h-5 w-5" />
@@ -238,7 +399,7 @@ const PatientDashboardPage: React.FC = () => {
                 transition={{ delay: 0.3 }}
                 className="text-white/90 mt-1 text-lg"
               >
-                Dashboard del Paciente
+                Ficha del paciente
               </motion.p>
             </div>
           </div>
@@ -247,6 +408,7 @@ const PatientDashboardPage: React.FC = () => {
             <select
               value={selectedPeriod}
               onChange={(e) => setSelectedPeriod(e.target.value)}
+              aria-label="Período"
               className="form-input bg-white/20 border-white/30 text-white backdrop-blur-sm"
             >
               <option value="all" className="text-gray-900">Todos los períodos</option>
@@ -277,7 +439,7 @@ const PatientDashboardPage: React.FC = () => {
                 Se generó un DNI temporal (<code className="bg-amber-100 px-1.5 py-0.5 rounded text-xs">{currentPatient.dni}</code>) para identificarlo.
               </p>
               <p className="text-sm text-amber-800 mb-3">
-                <strong>Recomendación:</strong> Actualiza el DNI real del paciente para mantener registros precisos y evitar duplicados.
+                <strong>Recomendación:</strong> Actualizá el DNI real del paciente para mantener registros precisos y evitar duplicados.
               </p>
               <motion.button
                 whileHover={{ scale: 1.01 }}
@@ -345,7 +507,7 @@ const PatientDashboardPage: React.FC = () => {
                     </div>
                   </div>
                 )}
-                {currentPatient.obra_social && (
+                {(currentPatient.obra_social || currentPatient.numero_afiliado) && (
                   <div className="flex items-center gap-2 p-2 bg-gray-50 rounded-lg col-span-2">
                     <CreditCard className="h-4 w-4 text-gray-600" />
                     <div className="min-w-0">
@@ -397,24 +559,6 @@ const PatientDashboardPage: React.FC = () => {
                     </div>
                   </div>
                 )}
-                {currentPatient.alergias && (
-                  <div className="flex items-center gap-2 p-2 bg-red-50 rounded-lg col-span-2">
-                    <AlertTriangle className="h-4 w-4 text-red-600" />
-                    <div className="min-w-0">
-                      <p className="text-xs text-red-600 font-semibold">Alergias</p>
-                      <p className="text-sm font-bold text-red-900">{currentPatient.alergias}</p>
-                    </div>
-                  </div>
-                )}
-                {currentPatient.medicamentos_actuales && (
-                  <div className="flex items-center gap-2 p-2 bg-blue-50 rounded-lg col-span-2">
-                    <Activity className="h-4 w-4 text-blue-600" />
-                    <div className="min-w-0">
-                      <p className="text-xs text-blue-600 font-semibold">Medicamentos Actuales</p>
-                      <p className="text-sm font-bold text-blue-900">{currentPatient.medicamentos_actuales}</p>
-                    </div>
-                  </div>
-                )}
                 {currentPatient.observaciones_medicas && (
                   <div className="flex items-center gap-2 p-2 bg-yellow-50 rounded-lg col-span-2">
                     <FileText className="h-4 w-4 text-yellow-600" />
@@ -440,7 +584,7 @@ const PatientDashboardPage: React.FC = () => {
               {nextAppointment && (
                 <span className="text-xs bg-white/20 px-2 py-1 rounded-full flex items-center gap-1 whitespace-nowrap">
                   <CalendarCheck className="h-3 w-3" />
-                  {formatDateToShortLocal(nextAppointment.fecha_consulta)}
+                  Próximo turno: {formatDateToShortLocal(nextAppointment.fecha)} {nextAppointment.hora_inicio.slice(0, 5)}
                 </span>
               )}
             </div>
@@ -485,7 +629,7 @@ const PatientDashboardPage: React.FC = () => {
                 <motion.button
                   whileHover={{ scale: 1.01 }}
                   whileTap={{ scale: 0.98 }}
-                  onClick={() => window.open(`https://wa.me/${currentPatient.telefono?.replace(/\D/g, '') || ''}`)}
+                  onClick={() => window.open(`https://wa.me/${numeroWhatsApp(currentPatient.telefono || '')}`)}
                   className="bg-white/20 hover:bg-white/30 backdrop-blur-sm p-3 rounded-lg flex flex-col items-center justify-center gap-1 transition-all border border-white/30"
                 >
                   <MessageCircle className="h-5 w-5" />
@@ -569,7 +713,7 @@ const PatientDashboardPage: React.FC = () => {
                   <div>
                     <p className="font-semibold text-gray-900">{item.tratamiento}</p>
                     <p className="text-xs text-gray-500">
-                      Total ${item.monto_total.toLocaleString('es-AR')} · Abonado ${item.monto_abonado.toLocaleString('es-AR')}
+                      Total ${formatMontoAR(item.monto_total)} · Abonado ${formatMontoAR(item.monto_abonado)}
                     </p>
                   </div>
                   <button
@@ -645,6 +789,7 @@ const PatientDashboardPage: React.FC = () => {
                         }}
                         className="p-1.5 text-gray-400 hover:text-blue-600 transition-colors"
                         title="Editar"
+                        aria-label={`Editar el tratamiento previo del diente ${t.diente}`}
                       >
                         <Edit className="w-3.5 h-3.5" />
                       </button>
@@ -652,6 +797,7 @@ const PatientDashboardPage: React.FC = () => {
                         onClick={() => handleQuitarTratamientoPrevio(t.index)}
                         className="p-1.5 text-gray-400 hover:text-red-600 transition-colors"
                         title="Eliminar"
+                        aria-label={`Eliminar el tratamiento previo del diente ${t.diente}`}
                       >
                         <X className="w-3.5 h-3.5" />
                       </button>
@@ -680,14 +826,13 @@ const PatientDashboardPage: React.FC = () => {
               <div className="absolute left-4 top-0 bottom-0 w-0.5 bg-gradient-to-b from-pink-500 via-purple-500 to-blue-500"></div>
               
               <div className="space-y-3">
-                {filteredConsultas
-                  .sort((a, b) => new Date(b.fecha_consulta).getTime() - new Date(a.fecha_consulta).getTime())
-                  .map((consulta, index) => (
+                {consultasLinea.map((consulta, index) => (
                     <motion.div
                       key={consulta.id}
                       initial={{ opacity: 0, x: -20 }}
                       animate={{ opacity: 1, x: 0 }}
-                      transition={{ delay: index * 0.05 }}
+                      // Con tope: con 100 prestaciones la última tardaba 5 segundos en aparecer.
+                      transition={{ delay: Math.min(index % HISTORIAL_POR_TANDA, 8) * 0.05 }}
                       className="relative pl-12"
                     >
                       {/* Punto en la línea */}
@@ -696,10 +841,10 @@ const PatientDashboardPage: React.FC = () => {
                       {/* Card del tratamiento */}
                       <motion.div
                         whileHover={{ scale: 1.01, x: 3 }}
-                        onClick={() => {
-                          setSelectedConsulta(consulta);
-                          setShowConsultaDetailsModal(true);
-                        }}
+                        onClick={() => abrirDetalle(consulta)}
+                        role="button"
+                        tabIndex={0}
+                        onKeyDown={alActivarConTeclado(() => abrirDetalle(consulta))}
                         className="bg-white rounded-lg p-3 border border-gray-200 shadow-sm hover:shadow-md transition-all cursor-pointer"
                       >
                         <div className="space-y-2">
@@ -722,7 +867,7 @@ const PatientDashboardPage: React.FC = () => {
                             <div className="flex items-center gap-3 text-xs text-gray-600">
                               {consulta.dientes_tratados && consulta.dientes_tratados.length > 0 && (
                                 <span className="flex items-center gap-1">
-                                  {consulta.dientes_tratados.sort((a, b) => a - b).join(', ')}
+                                  {[...consulta.dientes_tratados].sort((a, b) => a - b).join(', ')}
                                 </span>
                               )}
                               <span className="flex items-center gap-1 font-bold text-sm">
@@ -736,7 +881,7 @@ const PatientDashboardPage: React.FC = () => {
                           {consulta.observaciones && (
                             <div className="text-xs text-gray-600 bg-blue-50 border border-blue-200 rounded px-2 py-1">
                               <span className="line-clamp-1">{consulta.observaciones}</span>
-                              <span className="text-blue-600 text-xs ml-1">→ Click para ver más</span>
+                              <span className="text-blue-600 text-xs ml-1">→ Tocá para ver más</span>
                             </div>
                           )}
                         </div>
@@ -745,6 +890,7 @@ const PatientDashboardPage: React.FC = () => {
                   ))}
               </div>
             </div>
+            {botonMostrarMas('linea')}
           </div>
         </AnimatedCard>
       )}
@@ -854,7 +1000,14 @@ const PatientDashboardPage: React.FC = () => {
             </motion.button>
           </div>
 
-          {presupuestos.length === 0 ? (
+          {presupuestosError && presupuestos.length === 0 ? (
+            <div className="text-center py-6">
+              <p className="text-gray-600 mb-3">No se pudieron cargar los presupuestos.</p>
+              <button onClick={() => refetchPresupuestos()} className="btn-primary">
+                Reintentar
+              </button>
+            </div>
+          ) : presupuestos.length === 0 ? (
             <p className="text-gray-500 text-center py-6">Todavía no hay presupuestos para este paciente.</p>
           ) : (
             <div className="space-y-3">
@@ -880,10 +1033,11 @@ const PatientDashboardPage: React.FC = () => {
                         {presupuesto.estado}
                       </span>
                       <button
-                        onClick={() => presupuestosService.downloadPdf(presupuesto.id, presupuesto.titulo)}
-                        className="px-3 py-1.5 bg-slate-100 text-slate-700 rounded-lg text-xs font-medium flex items-center gap-1"
+                        onClick={() => handleDescargarPdf(presupuesto)}
+                        disabled={descargandoPdfId !== null}
+                        className="px-3 py-1.5 bg-slate-100 text-slate-700 rounded-lg text-xs font-medium flex items-center gap-1 disabled:opacity-50"
                       >
-                        <Download className="h-3 w-3" /> PDF
+                        <Download className="h-3 w-3" /> {descargandoPdfId === presupuesto.id ? 'Descargando...' : 'PDF'}
                       </button>
                       {presupuesto.estado !== 'aceptado' && presupuesto.estado !== 'rechazado' && (
                         <>
@@ -897,33 +1051,16 @@ const PatientDashboardPage: React.FC = () => {
                             <Edit className="h-3 w-3" /> Editar
                           </button>
                           <button
-                            onClick={async () => {
-                              const sena = window.prompt('Seña / monto abonado inicial (0 si no abonó)', '0');
-                              if (sena === null) return;
-                              try {
-                                await presupuestosService.aceptarPresupuesto(presupuesto.id, {
-                                  monto_abonado: Number(sena) || 0,
-                                  medio_pago: 'efectivo',
-                                });
-                                toast.success('Presupuesto aceptado y prestación creada');
-                                refetchPresupuestos();
-                                refetchConsultas();
-                                refetchDeuda();
-                              } catch {
-                                toast.error('No se pudo aceptar el presupuesto');
-                              }
-                            }}
-                            className="px-3 py-1.5 bg-emerald-50 text-emerald-700 rounded-lg text-xs font-medium flex items-center gap-1"
+                            onClick={() => setPresupuestoAAceptar(presupuesto)}
+                            disabled={rechazandoId === presupuesto.id}
+                            className="px-3 py-1.5 bg-emerald-50 text-emerald-700 rounded-lg text-xs font-medium flex items-center gap-1 disabled:opacity-50"
                           >
                             <Check className="h-3 w-3" /> Aceptar
                           </button>
                           <button
-                            onClick={async () => {
-                              await presupuestosService.updatePresupuesto(presupuesto.id, { estado: 'rechazado' });
-                              toast.success('Presupuesto rechazado');
-                              refetchPresupuestos();
-                            }}
-                            className="px-3 py-1.5 bg-red-50 text-red-700 rounded-lg text-xs font-medium flex items-center gap-1"
+                            onClick={() => handleRechazarPresupuesto(presupuesto)}
+                            disabled={rechazandoId === presupuesto.id}
+                            className="px-3 py-1.5 bg-red-50 text-red-700 rounded-lg text-xs font-medium flex items-center gap-1 disabled:opacity-50"
                           >
                             <Ban className="h-3 w-3" /> Rechazar
                           </button>
@@ -962,7 +1099,8 @@ const PatientDashboardPage: React.FC = () => {
         {filteredConsultas.length > 0 ? (
           <>
           {/* Desktop Table View */}
-          <div className="hidden md:block overflow-x-auto">
+          {pantallaAncha ? (
+          <div className="overflow-x-auto">
             <table className="table">
               <thead>
                 <tr>
@@ -977,38 +1115,29 @@ const PatientDashboardPage: React.FC = () => {
                 </tr>
               </thead>
               <tbody>
-                {filteredConsultas
-                  .sort((a, b) => new Date(b.fecha_consulta).getTime() - new Date(a.fecha_consulta).getTime())
-                  .map((consulta) => (
+                {consultasHistorial.map((consulta) => (
                     <tr 
                       key={consulta.id}
                       className="cursor-pointer hover:bg-blue-50 transition-colors"
-                      onClick={() => {
-                        setSelectedConsulta(consulta);
-                        setShowConsultaDetailsModal(true);
-                      }}
+                      onClick={() => abrirDetalle(consulta)}
+                      tabIndex={0}
+                      aria-label={`Ver la prestación del ${formatDateToDDMMYYYY(consulta.fecha_consulta)}`}
+                      onKeyDown={alActivarConTeclado(() => abrirDetalle(consulta))}
                     >
                       <td>
-                        {(() => {
-                          console.log('🔍 DEBUG Fecha en tabla:', {
-                            raw: consulta.fecha_consulta,
-                            formatted: formatDateToDDMMYYYY(consulta.fecha_consulta),
-                            consultaId: consulta.id
-                          });
-                          return formatDateToDDMMYYYY(consulta.fecha_consulta);
-                        })()}
+                        {formatDateToDDMMYYYY(consulta.fecha_consulta)}
                       </td>
                       <td>
                         {consulta.prestacion_usuario?.nombre_personalizado || 'Sin especificar'}
                       </td>
                       <td className="font-medium">
-                        ${consulta.monto_ars.toLocaleString('es-AR')} ARS
+                        ${formatMontoAR(consulta.monto_ars)} ARS
                       </td>
                       <td>
-                        ${(consulta.monto_abonado ?? consulta.monto_ars).toLocaleString('es-AR')}
+                        ${formatMontoAR(consulta.monto_abonado ?? consulta.monto_ars)}
                       </td>
                       <td className={(consulta.saldo || 0) > 0 ? 'font-bold text-amber-700' : 'text-gray-500'}>
-                        ${(consulta.saldo ?? 0).toLocaleString('es-AR')}
+                        ${formatMontoAR(consulta.saldo ?? 0)}
                       </td>
                       <td>
                         <span className="capitalize">{consulta.medio_pago}</span>
@@ -1043,21 +1172,18 @@ const PatientDashboardPage: React.FC = () => {
               </tbody>
             </table>
           </div>
-
-          {/* Mobile Card View */}
-          <div className="md:hidden space-y-4">
-            {filteredConsultas
-              .sort((a, b) => new Date(b.fecha_consulta).getTime() - new Date(a.fecha_consulta).getTime())
-              .map((consulta) => (
+          ) : (
+          /* Mobile Card View */
+          <div className="space-y-4">
+            {consultasHistorial.map((consulta) => (
                 <motion.div
                   key={consulta.id}
                   initial={{ opacity: 0, y: 20 }}
                   animate={{ opacity: 1, y: 0 }}
                   className="bg-white rounded-2xl p-4 border border-gray-200 shadow-sm cursor-pointer hover:border-blue-400 hover:shadow-lg transition-all"
-                  onClick={() => {
-                    setSelectedConsulta(consulta);
-                    setShowConsultaDetailsModal(true);
-                  }}
+                  onClick={() => abrirDetalle(consulta)}
+                  tabIndex={0}
+                  onKeyDown={alActivarConTeclado(() => abrirDetalle(consulta))}
                 >
                   <div className="flex justify-between items-start mb-3">
                     <div>
@@ -1080,12 +1206,12 @@ const PatientDashboardPage: React.FC = () => {
                   <div className="space-y-2 mb-3">
                     <div className="flex justify-between text-sm">
                       <span className="text-gray-600">Monto:</span>
-                      <span className="font-bold text-gray-900">${consulta.monto_ars.toLocaleString('es-AR')}</span>
+                      <span className="font-bold text-gray-900">${formatMontoAR(consulta.monto_ars)}</span>
                     </div>
                     {(consulta.saldo || 0) > 0 && (
                       <div className="flex justify-between text-sm">
                         <span className="text-gray-600">Saldo:</span>
-                        <span className="font-bold text-amber-700">${consulta.saldo?.toLocaleString('es-AR')}</span>
+                        <span className="font-bold text-amber-700">${formatMontoAR(consulta.saldo)}</span>
                       </div>
                     )}
                     <div className="flex justify-between text-sm">
@@ -1098,7 +1224,7 @@ const PatientDashboardPage: React.FC = () => {
                         <p className="text-gray-700 text-xs bg-blue-50 rounded-lg p-2 border border-blue-200 line-clamp-2">
                           {consulta.observaciones}
                         </p>
-                        <p className="text-xs text-blue-600 mt-1 font-medium">Toca para ver más →</p>
+                        <p className="text-xs text-blue-600 mt-1 font-medium">Tocá para ver más →</p>
                       </div>
                     )}
                   </div>
@@ -1118,7 +1244,18 @@ const PatientDashboardPage: React.FC = () => {
                 </motion.div>
               ))}
           </div>
+          )}
+          {botonMostrarMas('historial')}
           </>
+        ) : consultasError ? (
+          <div className="text-center py-8">
+            <AlertTriangle className="h-12 w-12 text-amber-500 mx-auto mb-4" />
+            <h3 className="text-lg font-medium text-gray-900 mb-2">No se pudieron cargar las prestaciones</h3>
+            <p className="text-gray-600 mb-4">Revisá tu conexión y probá de nuevo.</p>
+            <button onClick={() => refetchConsultas()} className="btn-primary">
+              Reintentar
+            </button>
+          </div>
         ) : (
           <div className="text-center py-8">
             <Calendar className="h-12 w-12 text-gray-400 mx-auto mb-4" />
@@ -1153,9 +1290,8 @@ const PatientDashboardPage: React.FC = () => {
         isOpen={showAddConsultaModal}
         onClose={() => {
           setShowAddConsultaModal(false);
+          // Al guardar, el propio modal actualiza las prestaciones y la deuda.
           setEditingConsulta(null);
-          refetchConsultas();
-          refetchDeuda();
         }}
         editingConsulta={editingConsulta}
         preselectedPatientId={patientId || undefined}
@@ -1168,10 +1304,16 @@ const PatientDashboardPage: React.FC = () => {
           onClose={() => {
             setShowPresupuestoModal(false);
             setEditingPresupuesto(null);
-            refetchPresupuestos();
           }}
           pacienteId={patientId}
           editingPresupuesto={editingPresupuesto}
+        />
+      )}
+
+      {presupuestoAAceptar && (
+        <AceptarPresupuestoModal
+          presupuesto={presupuestoAAceptar}
+          onClose={() => setPresupuestoAAceptar(null)}
         />
       )}
 
@@ -1181,8 +1323,6 @@ const PatientDashboardPage: React.FC = () => {
           onClose={() => {
             setShowPagoModal(false);
             setPagoTratamiento(null);
-            refetchConsultas();
-            refetchDeuda();
           }}
           pacienteId={patientId}
           tratamiento={pagoTratamiento}
@@ -1211,6 +1351,7 @@ const PatientDashboardPage: React.FC = () => {
           patientName={patientName}
           onSuccess={() => {
             setShowQuickAppointmentModal(false);
+            refetchTurnos();
           }}
         />
       ) : showQuickAppointmentModal && (
@@ -1235,14 +1376,14 @@ const PatientDashboardPage: React.FC = () => {
           telefono: currentPatient.telefono,
           fecha_nacimiento: currentPatient.fecha_nacimiento,
           obra_social: currentPatient.obra_social,
+          numero_afiliado: currentPatient.numero_afiliado,
+          direccion: currentPatient.direccion,
+          contacto_emergencia: currentPatient.contacto_emergencia,
           alergias: currentPatient.alergias,
           medicamentos_actuales: currentPatient.medicamentos_actuales,
           observaciones_medicas: currentPatient.observaciones_medicas
         } : undefined}
-        onSuccess={() => {
-          refetchPatients();
-          setShowEditPacienteModal(false);
-        }}
+        onSuccess={() => setShowEditPacienteModal(false)}
       />
 
       {/* Consulta Details Modal */}
@@ -1252,7 +1393,7 @@ const PatientDashboardPage: React.FC = () => {
             initial={{ scale: 0.9, opacity: 0, y: 20 }}
             animate={{ scale: 1, opacity: 1, y: 0 }}
             exit={{ scale: 0.9, opacity: 0, y: 20 }}
-            className="bg-white rounded-2xl max-w-2xl w-full p-6 shadow-2xl"
+            className="bg-white rounded-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto p-6 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Header */}
@@ -1268,6 +1409,7 @@ const PatientDashboardPage: React.FC = () => {
               </div>
               <button
                 onClick={() => setShowConsultaDetailsModal(false)}
+                aria-label="Cerrar"
                 className="text-gray-400 hover:text-gray-600 transition-colors p-2 hover:bg-gray-100 rounded-lg"
               >
                 <X className="h-6 w-6" />
@@ -1289,16 +1431,18 @@ const PatientDashboardPage: React.FC = () => {
                 <div className="bg-gray-50 rounded-xl p-4 border border-gray-200">
                   <label className="text-xs font-semibold text-gray-600 block mb-1">Total</label>
                   <p className="text-xl font-bold text-gray-900">
-                    ${selectedConsulta.monto_ars.toLocaleString('es-AR')}
+                    ${formatMontoAR(selectedConsulta.monto_ars)}
                   </p>
                 </div>
                 <div className="bg-gray-50 rounded-xl p-4 border border-gray-200">
                   <label className="text-xs font-semibold text-gray-600 block mb-1">Abonado / Saldo</label>
                   <p className="text-xl font-bold text-gray-900">
-                    ${(selectedConsulta.monto_abonado ?? selectedConsulta.monto_ars).toLocaleString('es-AR')}
-                    <span className="text-sm font-medium text-amber-700 ml-2">
-                      debe ${(selectedConsulta.saldo ?? 0).toLocaleString('es-AR')}
-                    </span>
+                    ${formatMontoAR(selectedConsulta.monto_abonado ?? selectedConsulta.monto_ars)}
+                    {(selectedConsulta.saldo ?? 0) > 0 && (
+                      <span className="text-sm font-medium text-amber-700 ml-2">
+                        debe ${formatMontoAR(selectedConsulta.saldo)}
+                      </span>
+                    )}
                   </p>
                 </div>
                 <div className="bg-gray-50 rounded-xl p-4 border border-gray-200">

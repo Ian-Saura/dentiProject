@@ -1,11 +1,11 @@
 from __future__ import annotations
 
-from datetime import date
-
-from sqlalchemy import select
+from fastapi import HTTPException
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
-from app.models import Consulta, Pago, Prestacion, PrestacionUsuario
+from app.core.tiempo import hoy_argentina
+from app.models import Consulta, Pago, Prestacion, PrestacionUsuario, Presupuesto
 from app.models.consultas import MedioPago
 from app.models.presupuestos import EstadoPresupuesto
 from app.repositories.presupuestos import (
@@ -41,12 +41,12 @@ def _to_out(presupuesto) -> PresupuestoOut:
 
 def _resolve_base_prestacion(db: Session, titulo: str) -> Prestacion:
     prestacion = db.execute(
-        select(Prestacion).where(Prestacion.nombre.ilike(titulo.strip()))
-    ).scalar_one_or_none()
+        select(Prestacion).where(Prestacion.nombre.ilike(titulo.strip())).order_by(Prestacion.id)
+    ).scalars().first()
     if prestacion:
         return prestacion
     prestacion = db.execute(
-        select(Prestacion).where(Prestacion.nombre.ilike("%consulta%"))
+        select(Prestacion).where(Prestacion.nombre.ilike("%consulta%")).order_by(Prestacion.id)
     ).scalars().first()
     if prestacion:
         return prestacion
@@ -106,15 +106,42 @@ class PresupuestosService:
         presupuesto = get_presupuesto(db, presupuesto_id, usuario_id)
         if not presupuesto:
             raise ValueError("Presupuesto no encontrado")
+        # Bloquea la fila hasta el commit: con un doble clic el segundo pedido
+        # espera y encuentra el presupuesto ya aceptado. Va después de
+        # get_presupuesto porque ese puede hacer commit y soltar el bloqueo.
+        # SQLite ignora el FOR UPDATE.
+        presupuesto = db.execute(
+            select(Presupuesto)
+            .where(Presupuesto.id == presupuesto_id, Presupuesto.usuario_id == usuario_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        ).scalar_one_or_none()
+        if not presupuesto:
+            raise ValueError("Presupuesto no encontrado")
         if presupuesto.estado == EstadoPresupuesto.aceptado.value:
-            raise ValueError("El presupuesto ya fue aceptado")
+            raise HTTPException(status_code=409, detail="El presupuesto ya fue aceptado")
         if presupuesto.estado == EstadoPresupuesto.rechazado.value:
             raise ValueError("No se puede aceptar un presupuesto rechazado")
 
         total = _total(presupuesto)
         if total <= 0:
             raise ValueError("El presupuesto no tiene un total válido")
-        if dto.monto_abonado > total + 0.009:
+        # Pagos del presupuesto que no están en ninguna prestación (por ejemplo, si
+        # se eliminó la que se había creado antes): pasan a la prestación nueva.
+        pagos_sueltos = (
+            Pago.presupuesto_id == presupuesto.id,
+            Pago.usuario_id == usuario_id,
+            Pago.consulta_id.is_(None),
+        )
+        ya_abonado = float(
+            db.execute(select(func.coalesce(func.sum(Pago.monto), 0)).where(*pagos_sueltos)).scalar_one()
+        )
+        if dto.monto_abonado + ya_abonado > total + 0.009:
+            if ya_abonado > 0:
+                raise ValueError(
+                    f"Este presupuesto ya tiene pagos por ${ya_abonado:,.2f}: "
+                    "con la seña se supera el total"
+                )
             raise ValueError("La seña no puede superar el total del presupuesto")
 
         base = _resolve_base_prestacion(db, presupuesto.titulo)
@@ -132,7 +159,7 @@ class PresupuestosService:
             paciente_id=presupuesto.paciente_id,
             prestacion_usuario_id=prestacion_usuario.id,
             usuario_id=usuario_id,
-            fecha_consulta=dto.fecha_consulta or date.today(),
+            fecha_consulta=dto.fecha_consulta or hoy_argentina(),
             monto_ars=total,
             medio_pago=medio,
             presupuesto_id=presupuesto.id,
@@ -141,6 +168,7 @@ class PresupuestosService:
         db.add(consulta)
         db.flush()
 
+        db.execute(update(Pago).where(*pagos_sueltos).values(consulta_id=consulta.id))
         db.add(Pago(
             usuario_id=usuario_id,
             paciente_id=presupuesto.paciente_id,
@@ -148,7 +176,7 @@ class PresupuestosService:
             presupuesto_id=presupuesto.id,
             monto=dto.monto_abonado,
             medio_pago=dto.medio_pago,
-            fecha=dto.fecha_consulta or date.today(),
+            fecha=dto.fecha_consulta or hoy_argentina(),
             notas="Seña / pago inicial al aceptar presupuesto",
         ))
 

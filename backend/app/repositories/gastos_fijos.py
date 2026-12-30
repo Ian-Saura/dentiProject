@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Dict, List, Optional
 
-from sqlalchemy import or_, select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.models import GastoFijo
@@ -43,14 +43,13 @@ def list_gastos_fijos(
 def count_gastos_fijos(
     db: Session, usuario_id: int, filtros: Optional[Dict[str, any]] = None
 ) -> int:
-    query = select(GastoFijo).where(GastoFijo.usuario_id == usuario_id)
+    query = select(func.count(GastoFijo.id)).where(GastoFijo.usuario_id == usuario_id)
 
     if filtros:
         if "activo" in filtros:
             query = query.where(GastoFijo.activo == filtros["activo"])
 
-    result = db.execute(query)
-    return len(result.scalars().all())
+    return db.execute(query).scalar_one()
 
 
 def get_gasto_fijo(db: Session, gasto_id: int, usuario_id: int) -> Optional[GastoFijo]:

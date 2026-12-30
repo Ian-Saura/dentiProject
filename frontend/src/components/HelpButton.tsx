@@ -25,8 +25,10 @@ export default function HelpButton() {
         whileHover={{ scale: 1.02 }}
         whileTap={{ scale: 0.9 }}
         onClick={() => setIsOpen(!isOpen)}
-        className="fixed bottom-6 right-6 z-40 bg-gradient-to-r from-cyan-500 to-blue-600 text-white rounded-full p-4 shadow-2xl hover:shadow-cyan-500/50 transition-all"
+        className="fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-40 bg-gradient-to-r from-cyan-500 to-blue-600 text-white rounded-full p-3 sm:p-4 shadow-2xl hover:shadow-cyan-500/50 transition-all"
         title="Ayuda y Soporte"
+        aria-label={isOpen ? 'Cerrar ayuda' : 'Ayuda y soporte'}
+        aria-expanded={isOpen}
       >
         {isOpen ? (
           <X className="w-6 h-6" />
@@ -43,8 +45,8 @@ export default function HelpButton() {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 20, scale: 0.8 }}
             transition={{ type: 'spring', stiffness: 300, damping: 25 }}
-            className="fixed bottom-24 right-6 z-40 bg-white rounded-2xl shadow-2xl border border-cyan-200 overflow-hidden"
-            style={{ width: '320px' }}
+            className="fixed bottom-20 right-4 sm:bottom-24 sm:right-6 z-40 bg-white rounded-2xl shadow-2xl border border-cyan-200 overflow-hidden"
+            style={{ width: '320px', maxWidth: 'calc(100vw - 2rem)' }}
           >
             {/* Header */}
             <div className="bg-gradient-to-r from-cyan-500 to-blue-600 text-white p-4">
@@ -53,7 +55,7 @@ export default function HelpButton() {
                 ¿Necesitás ayuda?
               </h3>
               <p className="text-sm text-white/90 mt-1">
-                Estamos aquí para ayudarte
+                Estamos para ayudarte
               </p>
             </div>
 
@@ -91,7 +93,7 @@ export default function HelpButton() {
                   </li>
                   <li className="flex items-start gap-2">
                     <span className="text-cyan-500 font-bold">•</span>
-                    <span>Sugerencias y feedback</span>
+                    <span>Sugerencias y comentarios</span>
                   </li>
                 </ul>
               </div>

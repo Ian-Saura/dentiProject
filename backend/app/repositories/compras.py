@@ -2,10 +2,10 @@ from __future__ import annotations
 
 from typing import Dict, List, Optional
 
-from sqlalchemy import select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
-from app.models import Compra
+from app.models import Compra, InsumoBasico
 from app.schemas import CompraCreate, CompraUpdate
 
 
@@ -27,10 +27,10 @@ def list_compras(
             query = query.where(Compra.fecha_compra <= filtros["to"])
         if "insumo_q" in filtros and filtros["insumo_q"]:
             q = filtros["insumo_q"]
-            query = query.where(
+            query = query.join(Compra.insumo_basico).where(
                 or_(
-                    Compra.insumo_basico.codigo.ilike(f"%{q}%"),
-                    Compra.insumo_basico.nombre.ilike(f"%{q}%"),
+                    InsumoBasico.codigo.ilike(f"%{q}%"),
+                    InsumoBasico.nombre.ilike(f"%{q}%"),
                 )
             )
 
@@ -53,7 +53,7 @@ def list_compras(
 def count_compras(
     db: Session, usuario_id: int, filtros: Optional[Dict[str, any]] = None
 ) -> int:
-    query = select(Compra).where(Compra.usuario_id == usuario_id)
+    query = select(func.count(Compra.id)).where(Compra.usuario_id == usuario_id)
 
     if filtros:
         if "from" in filtros and filtros["from"]:
@@ -62,15 +62,14 @@ def count_compras(
             query = query.where(Compra.fecha_compra <= filtros["to"])
         if "insumo_q" in filtros and filtros["insumo_q"]:
             q = filtros["insumo_q"]
-            query = query.where(
+            query = query.join(Compra.insumo_basico).where(
                 or_(
-                    Compra.insumo_basico.codigo.ilike(f"%{q}%"),
-                    Compra.insumo_basico.nombre.ilike(f"%{q}%"),
+                    InsumoBasico.codigo.ilike(f"%{q}%"),
+                    InsumoBasico.nombre.ilike(f"%{q}%"),
                 )
             )
 
-    result = db.execute(query)
-    return len(result.scalars().all())
+    return db.execute(query).scalar_one()
 
 
 def get_compra(db: Session, compra_id: int, usuario_id: int) -> Optional[Compra]:

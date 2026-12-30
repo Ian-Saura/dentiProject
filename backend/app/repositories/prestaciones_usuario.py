@@ -6,7 +6,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 from loguru import logger
 
-from app.models import PrestacionUsuario
+from app.models import Prestacion, PrestacionUsuario
 from app.schemas import PrestacionUsuarioCreate, PrestacionUsuarioUpdate
 
 
@@ -25,11 +25,11 @@ def list_prestaciones_usuario(
     if filtros:
         if "q" in filtros and filtros["q"]:
             q = filtros["q"]
-            query = query.where(
+            query = query.join(PrestacionUsuario.prestacion).where(
                 or_(
                     PrestacionUsuario.nombre_personalizado.ilike(f"%{q}%"),
-                    PrestacionUsuario.prestacion.nombre.ilike(f"%{q}%"),
-                    PrestacionUsuario.prestacion.codigo.ilike(f"%{q}%"),
+                    Prestacion.nombre.ilike(f"%{q}%"),
+                    Prestacion.codigo.ilike(f"%{q}%"),
                 )
             )
 
@@ -56,21 +56,20 @@ def list_prestaciones_usuario(
 def count_prestaciones_usuario(
     db: Session, usuario_id: int, filtros: Optional[Dict[str, any]] = None
 ) -> int:
-    query = select(PrestacionUsuario).where(PrestacionUsuario.usuario_id == usuario_id)
+    query = select(func.count(PrestacionUsuario.id)).where(PrestacionUsuario.usuario_id == usuario_id)
 
     if filtros:
         if "q" in filtros and filtros["q"]:
             q = filtros["q"]
-            query = query.where(
+            query = query.join(PrestacionUsuario.prestacion).where(
                 or_(
                     PrestacionUsuario.nombre_personalizado.ilike(f"%{q}%"),
-                    PrestacionUsuario.prestacion.nombre.ilike(f"%{q}%"),
-                    PrestacionUsuario.prestacion.codigo.ilike(f"%{q}%"),
+                    Prestacion.nombre.ilike(f"%{q}%"),
+                    Prestacion.codigo.ilike(f"%{q}%"),
                 )
             )
 
-    result = db.execute(query)
-    return len(result.scalars().all())
+    return db.execute(query).scalar_one()
 
 
 def get_prestacion_usuario(db: Session, prestacion_id: int, usuario_id: int) -> Optional[PrestacionUsuario]:

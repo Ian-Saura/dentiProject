@@ -1,7 +1,7 @@
-import React from 'react';
+import React, { Suspense, useEffect, useLayoutEffect } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from 'react-query';
-import { Toaster } from 'react-hot-toast';
+import { Toaster, toast, useToasterStore } from 'react-hot-toast';
 import { GoogleOAuthProvider } from '@react-oauth/google';
 import { AuthProvider, useAuth } from '@/contexts/AuthContext';
 import { AppModeProvider, useAppMode } from '@/contexts/AppModeContext';
@@ -11,32 +11,52 @@ import OnboardingWrapper from '@/components/OnboardingWrapper';
 import ImpersonationBanner from '@/components/ImpersonationBanner';
 import HelpButton from '@/components/HelpButton';
 import ConfirmDialogHost from '@/components/ConfirmDialog';
+import ErrorBoundary from '@/components/ErrorBoundary';
 
 // Pages
-import LandingPage from '@/pages/LandingPage';
-import FAQPage from '@/pages/FAQPage';
 import LoginPage from '@/pages/LoginPage';
-import RegisterPage from '@/pages/RegisterPage';
-import AdminPage from '@/pages/AdminPage';
-import DashboardPage from '@/pages/DashboardPage';
-import ConsultasPage from '@/pages/ConsultasPage';
-import PacientesPage from '@/pages/PacientesPage';
-import PatientDashboardPage from '@/pages/PatientDashboardPage';
-import CalculadoraPage from '@/pages/CalculadoraPage';
-import ConfiguracionPage from '@/pages/ConfiguracionPage';
-import ImportPage from '@/pages/ImportPage';
-import FinancialReportsPage from '@/pages/FinancialReportsPage';
-import TrialExpiredPage from '@/pages/TrialExpiredPage';
-import AccountSuspendedPage from '@/pages/AccountSuspendedPage';
-import TurnosPage from '@/pages/TurnosPage';
-import ReservarTurnoPage from '@/pages/ReservarTurnoPage';
-import OperationalDashboard from '@/pages/OperationalDashboard';
-import TerminosPage from '@/pages/TerminosPage';
-import PrivacidadPage from '@/pages/PrivacidadPage';
-import ProfilePage from '@/pages/ProfilePage';
-import ForgotPasswordPage from '@/pages/ForgotPasswordPage';
-import ResetPasswordPage from '@/pages/ResetPasswordPage';
-import SubscriptionPage from '@/pages/SubscriptionPage';
+
+const RECARGA_POR_VERSION_KEY = 'recarga_por_version';
+
+/**
+ * Página que se descarga recién cuando se abre.
+ * Después de publicar una versión nueva, una pestaña vieja pide archivos que ya no existen:
+ * en ese caso se recarga una vez para tomar la versión actual.
+ */
+const paginaDiferida = (importar: () => Promise<{ default: React.ComponentType }>) =>
+  React.lazy(() =>
+    importar().catch((error) => {
+      const ultimaRecarga = Number(sessionStorage.getItem(RECARGA_POR_VERSION_KEY));
+      if (!navigator.onLine || Date.now() - ultimaRecarga < 60000) throw error;
+      sessionStorage.setItem(RECARGA_POR_VERSION_KEY, String(Date.now()));
+      window.location.reload();
+      // Deja el indicador de carga hasta que la página se recargue.
+      return new Promise<never>(() => {});
+    })
+  );
+
+const LandingPage = paginaDiferida(() => import('@/pages/LandingPage'));
+const FAQPage = paginaDiferida(() => import('@/pages/FAQPage'));
+const RegisterPage = paginaDiferida(() => import('@/pages/RegisterPage'));
+const AdminPage = paginaDiferida(() => import('@/pages/AdminPage'));
+const DashboardPage = paginaDiferida(() => import('@/pages/DashboardPage'));
+const ConsultasPage = paginaDiferida(() => import('@/pages/ConsultasPage'));
+const PacientesPage = paginaDiferida(() => import('@/pages/PacientesPage'));
+const PatientDashboardPage = paginaDiferida(() => import('@/pages/PatientDashboardPage'));
+const CalculadoraPage = paginaDiferida(() => import('@/pages/CalculadoraPage'));
+const ConfiguracionPage = paginaDiferida(() => import('@/pages/ConfiguracionPage'));
+const ImportPage = paginaDiferida(() => import('@/pages/ImportPage'));
+const FinancialReportsPage = paginaDiferida(() => import('@/pages/FinancialReportsPage'));
+const TrialExpiredPage = paginaDiferida(() => import('@/pages/TrialExpiredPage'));
+const AccountSuspendedPage = paginaDiferida(() => import('@/pages/AccountSuspendedPage'));
+const TurnosPage = paginaDiferida(() => import('@/pages/TurnosPage'));
+const ReservarTurnoPage = paginaDiferida(() => import('@/pages/ReservarTurnoPage'));
+const TerminosPage = paginaDiferida(() => import('@/pages/TerminosPage'));
+const PrivacidadPage = paginaDiferida(() => import('@/pages/PrivacidadPage'));
+const ProfilePage = paginaDiferida(() => import('@/pages/ProfilePage'));
+const ForgotPasswordPage = paginaDiferida(() => import('@/pages/ForgotPasswordPage'));
+const ResetPasswordPage = paginaDiferida(() => import('@/pages/ResetPasswordPage'));
+const SubscriptionPage = paginaDiferida(() => import('@/pages/SubscriptionPage'));
 
 // Google OAuth Client ID
 const GOOGLE_CLIENT_ID = '814453800673-39hb3apvtc1d5bdo68k9cq83isn75n2j.apps.googleusercontent.com';
@@ -50,11 +70,28 @@ import LoadingSpinner from '@/components/LoadingSpinner';
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
-      retry: 1,
+      // Un reintento, salvo que no sirva: pedido rechazado (4xx) o espera agotada (sumaría otros 30 s).
+      retry: (intentos, error: any) => {
+        const status = error?.response?.status;
+        if (status >= 400 && status < 500) return false;
+        return error?.code !== 'ECONNABORTED' && intentos < 1;
+      },
       refetchOnWindowFocus: false,
     },
   },
 });
+
+const CargandoPagina: React.FC = () => <LoadingSpinner size="lg" className="min-h-[60vh]" />;
+
+/** Contenido de una ruta: si la página falla o todavía se está descargando, el menú queda en pantalla. */
+const Pagina: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { pathname } = useLocation();
+  return (
+    <ErrorBoundary resetKey={pathname}>
+      <Suspense fallback={<CargandoPagina />}>{children}</Suspense>
+    </ErrorBoundary>
+  );
+};
 
 // Protected Route Component
 const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -62,7 +99,7 @@ const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) =
   const location = useLocation();
 
   if (isLoading) {
-    return <LoadingSpinner />;
+    return <CargandoPagina />;
   }
 
   if (!isAuthenticated) {
@@ -79,6 +116,51 @@ const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) =
       {children}
     </OnboardingWrapper>
   );
+};
+
+/** Menú del modo en el que está trabajando el usuario, para las páginas comunes a los dos modos. */
+const ModeLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { mode } = useAppMode();
+  const LayoutDelModo = mode === 'operational' ? OperationalLayout : AnalyticalLayout;
+  return <LayoutDelModo>{children}</LayoutDelModo>;
+};
+
+/** Lleva las direcciones sin modo (/pacientes, /turnos…) a la versión del modo actual. */
+const RedirigirSegunModo: React.FC<{ pagina: string }> = ({ pagina }) => {
+  const { mode } = useAppMode();
+  const { search } = useLocation();
+  return <Navigate to={`/${mode}/${pagina}${search}`} replace />;
+};
+
+/** Mantiene el modo guardado igual al de la dirección abierta (por ejemplo, desde un favorito). */
+const SincronizarModo: React.FC = () => {
+  const { pathname } = useLocation();
+  const { setMode } = useAppMode();
+
+  useEffect(() => {
+    if (pathname.startsWith('/operational/')) setMode('operational');
+    else if (pathname.startsWith('/analytical/')) setMode('analytical');
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- setMode cambia en cada render
+  }, [pathname]);
+
+  return null;
+};
+
+/** Evita dos avisos de error iguales a la vez (el general de la API y el de la pantalla). */
+const SinAvisosRepetidos: React.FC = () => {
+  const { toasts } = useToasterStore();
+
+  useLayoutEffect(() => {
+    const vistos = new Set<string>();
+    // La lista viene del más nuevo al más viejo: se conserva el que apareció primero.
+    [...toasts].reverse().forEach((aviso) => {
+      if (!aviso.visible || aviso.type !== 'error' || typeof aviso.message !== 'string') return;
+      if (vistos.has(aviso.message)) toast.remove(aviso.id);
+      else vistos.add(aviso.message);
+    });
+  }, [toasts]);
+
+  return null;
 };
 
 // Mode Router Component
@@ -107,23 +189,23 @@ const AppRoutes: React.FC = () => {
     <Routes>
       <Route 
         path="/" 
-        element={isAuthenticated ? <ModeRouter /> : <LandingPage />} 
+        element={isAuthenticated ? <ModeRouter /> : <Pagina><LandingPage /></Pagina>} 
       />
       <Route 
         path="/landing" 
-        element={isAuthenticated ? <ModeRouter /> : <LandingPage />} 
+        element={isAuthenticated ? <ModeRouter /> : <Pagina><LandingPage /></Pagina>} 
       />
       <Route 
         path="/faq" 
-        element={<FAQPage />} 
+        element={<Pagina><FAQPage /></Pagina>} 
       />
       <Route 
         path="/faqs" 
         element={
           <ProtectedRoute>
-            <AnalyticalLayout>
-              <FAQPage />
-            </AnalyticalLayout>
+            <ModeLayout>
+              <Pagina><FAQPage /></Pagina>
+            </ModeLayout>
           </ProtectedRoute>
         } 
       />
@@ -131,9 +213,9 @@ const AppRoutes: React.FC = () => {
         path="/subscription" 
         element={
           <ProtectedRoute>
-            <AnalyticalLayout>
-              <SubscriptionPage />
-            </AnalyticalLayout>
+            <ModeLayout>
+              <Pagina><SubscriptionPage /></Pagina>
+            </ModeLayout>
           </ProtectedRoute>
         } 
       />
@@ -143,21 +225,21 @@ const AppRoutes: React.FC = () => {
       />
       <Route 
         path="/register" 
-        element={isAuthenticated ? <ModeRouter /> : <RegisterPage />} 
+        element={isAuthenticated ? <ModeRouter /> : <Pagina><RegisterPage /></Pagina>} 
       />
       <Route 
         path="/terminos" 
-        element={<TerminosPage />} 
+        element={<Pagina><TerminosPage /></Pagina>} 
       />
       <Route 
         path="/privacidad" 
-        element={<PrivacidadPage />} 
+        element={<Pagina><PrivacidadPage /></Pagina>} 
       />
       <Route 
         path="/trial-expired" 
         element={
           <ProtectedRoute>
-            <TrialExpiredPage />
+            <Pagina><TrialExpiredPage /></Pagina>
           </ProtectedRoute>
         } 
       />
@@ -166,7 +248,7 @@ const AppRoutes: React.FC = () => {
         path="/account-suspended" 
         element={
           <ProtectedRoute>
-            <AccountSuspendedPage />
+            <Pagina><AccountSuspendedPage /></Pagina>
           </ProtectedRoute>
         } 
       />
@@ -175,23 +257,22 @@ const AppRoutes: React.FC = () => {
         path="/profile" 
         element={
           <ProtectedRoute>
-            <ProfilePage />
+            <ModeLayout>
+              <Pagina><ProfilePage /></Pagina>
+            </ModeLayout>
           </ProtectedRoute>
         } 
       />
       
       <Route 
         path="/forgot-password" 
-        element={<ForgotPasswordPage />} 
+        element={<Pagina><ForgotPasswordPage /></Pagina>} 
       />
       
       <Route 
         path="/reset-password" 
-        element={<ResetPasswordPage />} 
+        element={<Pagina><ResetPasswordPage /></Pagina>} 
       />
-
-      {/* Root redirect based on mode */}
-      <Route path="/" element={<ProtectedRoute><ModeRouter /></ProtectedRoute>} />
 
       {/* Analytical Mode Routes */}
       <Route
@@ -199,7 +280,7 @@ const AppRoutes: React.FC = () => {
         element={
           <ProtectedRoute>
             <AnalyticalLayout>
-              <DashboardPage />
+              <Pagina><DashboardPage /></Pagina>
             </AnalyticalLayout>
           </ProtectedRoute>
         }
@@ -209,7 +290,7 @@ const AppRoutes: React.FC = () => {
         element={
           <ProtectedRoute>
             <AnalyticalLayout>
-              <AdminPage />
+              <Pagina><AdminPage /></Pagina>
             </AnalyticalLayout>
           </ProtectedRoute>
         }
@@ -219,7 +300,7 @@ const AppRoutes: React.FC = () => {
         element={
           <ProtectedRoute>
             <AnalyticalLayout>
-              <ConsultasPage />
+              <Pagina><ConsultasPage /></Pagina>
             </AnalyticalLayout>
           </ProtectedRoute>
         }
@@ -229,7 +310,7 @@ const AppRoutes: React.FC = () => {
         element={
           <ProtectedRoute>
             <AnalyticalLayout>
-              <PacientesPage />
+              <Pagina><PacientesPage /></Pagina>
             </AnalyticalLayout>
           </ProtectedRoute>
         }
@@ -239,7 +320,7 @@ const AppRoutes: React.FC = () => {
         element={
           <ProtectedRoute>
             <AnalyticalLayout>
-              <PatientDashboardPage />
+              <Pagina><PatientDashboardPage /></Pagina>
             </AnalyticalLayout>
           </ProtectedRoute>
         }
@@ -249,7 +330,7 @@ const AppRoutes: React.FC = () => {
         element={
           <ProtectedRoute>
             <AnalyticalLayout>
-              <CalculadoraPage />
+              <Pagina><CalculadoraPage /></Pagina>
             </AnalyticalLayout>
           </ProtectedRoute>
         }
@@ -259,7 +340,7 @@ const AppRoutes: React.FC = () => {
         element={
           <ProtectedRoute>
             <AnalyticalLayout>
-              <ConfiguracionPage />
+              <Pagina><ConfiguracionPage /></Pagina>
             </AnalyticalLayout>
           </ProtectedRoute>
         }
@@ -269,7 +350,7 @@ const AppRoutes: React.FC = () => {
         element={
           <ProtectedRoute>
             <AnalyticalLayout>
-              <ImportPage />
+              <Pagina><ImportPage /></Pagina>
             </AnalyticalLayout>
           </ProtectedRoute>
         }
@@ -279,7 +360,7 @@ const AppRoutes: React.FC = () => {
         element={
           <ProtectedRoute>
             <AnalyticalLayout>
-              <FinancialReportsPage />
+              <Pagina><FinancialReportsPage /></Pagina>
             </AnalyticalLayout>
           </ProtectedRoute>
         }
@@ -289,7 +370,7 @@ const AppRoutes: React.FC = () => {
         element={
           <ProtectedRoute>
             <AnalyticalLayout>
-              <TurnosPage />
+              <Pagina><TurnosPage /></Pagina>
             </AnalyticalLayout>
           </ProtectedRoute>
         }
@@ -301,7 +382,7 @@ const AppRoutes: React.FC = () => {
         element={
           <ProtectedRoute>
             <OperationalLayout>
-              <TurnosPage />
+              <Pagina><TurnosPage /></Pagina>
             </OperationalLayout>
           </ProtectedRoute>
         }
@@ -311,7 +392,7 @@ const AppRoutes: React.FC = () => {
         element={
           <ProtectedRoute>
             <OperationalLayout>
-              <ConsultasPage />
+              <Pagina><ConsultasPage /></Pagina>
             </OperationalLayout>
           </ProtectedRoute>
         }
@@ -321,7 +402,7 @@ const AppRoutes: React.FC = () => {
         element={
           <ProtectedRoute>
             <OperationalLayout>
-              <PacientesPage />
+              <Pagina><PacientesPage /></Pagina>
             </OperationalLayout>
           </ProtectedRoute>
         }
@@ -331,17 +412,17 @@ const AppRoutes: React.FC = () => {
         element={
           <ProtectedRoute>
             <OperationalLayout>
-              <PatientDashboardPage />
+              <Pagina><PatientDashboardPage /></Pagina>
             </OperationalLayout>
           </ProtectedRoute>
         }
       />
 
-      {/* Legacy redirects */}
-      <Route path="/consultas" element={<Navigate to="/analytical/prestaciones" replace />} />
-      <Route path="/prestaciones" element={<Navigate to="/analytical/prestaciones" replace />} />
-      <Route path="/pacientes" element={<Navigate to="/analytical/pacientes" replace />} />
-      <Route path="/turnos" element={<Navigate to="/analytical/turnos" replace />} />
+      {/* Direcciones sin modo: las que existen en los dos modos respetan el modo actual */}
+      <Route path="/consultas" element={<RedirigirSegunModo pagina="prestaciones" />} />
+      <Route path="/prestaciones" element={<RedirigirSegunModo pagina="prestaciones" />} />
+      <Route path="/pacientes" element={<RedirigirSegunModo pagina="pacientes" />} />
+      <Route path="/turnos" element={<RedirigirSegunModo pagina="turnos" />} />
       <Route path="/admin" element={<Navigate to="/analytical/admin" replace />} />
       <Route path="/calculadora" element={<Navigate to="/analytical/calculadora" replace />} />
       <Route path="/configuracion" element={<Navigate to="/analytical/configuracion" replace />} />
@@ -349,7 +430,7 @@ const AppRoutes: React.FC = () => {
       <Route path="/reportes" element={<Navigate to="/analytical/reportes" replace />} />
 
       {/* Ruta pública para reservar turnos */}
-      <Route path="/reservar-turno/:token" element={<ReservarTurnoPage />} />
+      <Route path="/reservar-turno/:token" element={<Pagina><ReservarTurnoPage /></Pagina>} />
       
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
@@ -364,6 +445,8 @@ const App: React.FC = () => {
           <AppModeProvider>
             <Router>
               <div className="min-h-screen bg-gray-50">
+                <SincronizarModo />
+                <SinAvisosRepetidos />
                 <ImpersonationBanner />
                 <AppRoutes />
                 <HelpButton />

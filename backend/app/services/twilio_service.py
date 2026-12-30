@@ -7,9 +7,13 @@ import os
 import json
 from twilio.rest import Client
 from twilio.base.exceptions import TwilioRestException
+from twilio.http.http_client import TwilioHttpClient
 from loguru import logger
 
 from app.services import mensajes_paciente
+
+# Segundos de espera como máximo por mensaje (sin esto, Twilio caído deja el pedido colgado)
+TIMEOUT_TWILIO = 10
 
 
 class TwilioService:
@@ -25,7 +29,11 @@ class TwilioService:
             logger.warning("Twilio credentials not configured. SMS/WhatsApp features will be disabled.")
             self.client = None
         else:
-            self.client = Client(self.account_sid, self.auth_token)
+            self.client = Client(
+                self.account_sid,
+                self.auth_token,
+                http_client=TwilioHttpClient(timeout=TIMEOUT_TWILIO),
+            )
     
     def _format_phone_number(self, phone: str) -> str:
         """

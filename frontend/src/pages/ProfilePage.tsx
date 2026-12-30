@@ -2,8 +2,10 @@ import { useState } from 'react';
 import { motion } from 'framer-motion';
 import { User, Lock, Mail, Phone, Briefcase, Save, Eye, EyeOff, AlertCircle, CheckCircle } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
-import { useMutation, useQueryClient } from 'react-query';
+import { useMutation } from 'react-query';
 import api from '@/services/api';
+import { User as Usuario } from '@/types';
+import { mensajeDeError } from '@/utils/errores';
 
 interface UpdateProfileData {
   nombre?: string;
@@ -18,15 +20,14 @@ interface ChangePasswordData {
 }
 
 export default function ProfilePage() {
-  const { user } = useAuth();
-  const queryClient = useQueryClient();
+  const { user, updateUser } = useAuth();
   
   // Profile state
-  const [profileData, setProfileData] = useState({
+  const [profileData, setProfileData] = useState<Required<UpdateProfileData>>({
     nombre: user?.nombre || '',
     apellido: user?.apellido || '',
     telefono: user?.telefono || '',
-    especialidad: user?.especialidad || '',
+    especialidad: user?.especialidad || 'odontologia',
   });
 
   // Password state
@@ -44,14 +45,14 @@ export default function ProfilePage() {
 
   // Mutations
   const updateProfileMutation = useMutation({
-    mutationFn: (data: UpdateProfileData) => api.patch('/auth/me', data),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['user'] });
+    mutationFn: (data: UpdateProfileData) => api.patch<Usuario>('/auth/me', data),
+    onSuccess: (response) => {
+      updateUser(response.data);
       setProfileMessage({ type: 'success', text: '¡Perfil actualizado exitosamente!' });
       setTimeout(() => setProfileMessage(null), 3000);
     },
-    onError: () => {
-      setProfileMessage({ type: 'error', text: 'Error al actualizar el perfil' });
+    onError: (error) => {
+      setProfileMessage({ type: 'error', text: mensajeDeError(error, 'No pudimos guardar los cambios. Probá de nuevo.') });
       setTimeout(() => setProfileMessage(null), 5000);
     },
   });
@@ -63,8 +64,8 @@ export default function ProfilePage() {
       setPasswordMessage({ type: 'success', text: '¡Contraseña cambiada exitosamente!' });
       setTimeout(() => setPasswordMessage(null), 3000);
     },
-    onError: (error: any) => {
-      const message = error.response?.data?.detail || 'Error al cambiar la contraseña';
+    onError: (error) => {
+      const message = mensajeDeError(error, 'No pudimos cambiar la contraseña. Probá de nuevo.');
       setPasswordMessage({ type: 'error', text: message });
       setTimeout(() => setPasswordMessage(null), 5000);
     },
@@ -104,7 +105,7 @@ export default function ProfilePage() {
         className="mb-8"
       >
         <h1 className="text-3xl font-bold text-gray-900 mb-2">Mi Perfil</h1>
-        <p className="text-gray-600">Gestiona tu información personal y seguridad</p>
+        <p className="text-gray-600">Gestioná tu información personal y seguridad</p>
       </motion.div>
 
       <div className="grid md:grid-cols-2 gap-8">
@@ -233,11 +234,11 @@ export default function ProfilePage() {
 
             <button
               type="submit"
-              disabled={updateProfileMutation.isPending}
+              disabled={updateProfileMutation.isLoading}
               className="w-full bg-gradient-to-r from-blue-600 to-blue-700 text-white py-3 px-6 rounded-lg font-semibold hover:from-blue-700 hover:to-blue-800 transition-all shadow-lg hover:shadow-xl disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
             >
               <Save className="w-5 h-5" />
-              {updateProfileMutation.isPending ? 'Guardando...' : 'Guardar Cambios'}
+              {updateProfileMutation.isLoading ? 'Guardando...' : 'Guardar Cambios'}
             </button>
           </form>
         </motion.div>
@@ -273,6 +274,7 @@ export default function ProfilePage() {
                 <button
                   type="button"
                   onClick={() => setShowCurrentPassword(!showCurrentPassword)}
+                  aria-label={showCurrentPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
                   className="absolute right-3 top-1/2 transform -translate-y-1/2 text-gray-400 hover:text-gray-600"
                 >
                   {showCurrentPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
@@ -297,13 +299,14 @@ export default function ProfilePage() {
                 <button
                   type="button"
                   onClick={() => setShowNewPassword(!showNewPassword)}
+                  aria-label={showNewPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
                   className="absolute right-3 top-1/2 transform -translate-y-1/2 text-gray-400 hover:text-gray-600"
                 >
                   {showNewPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
                 </button>
               </div>
               <p className="text-xs text-gray-500 mt-1">
-                Mínimo 8 caracteres, incluye mayúsculas, minúsculas y números
+                Mínimo 8 caracteres, con mayúsculas, minúsculas y números
               </p>
             </div>
 
@@ -344,11 +347,11 @@ export default function ProfilePage() {
 
             <button
               type="submit"
-              disabled={changePasswordMutation.isPending}
+              disabled={changePasswordMutation.isLoading}
               className="w-full bg-gradient-to-r from-purple-600 to-purple-700 text-white py-3 px-6 rounded-lg font-semibold hover:from-purple-700 hover:to-purple-800 transition-all shadow-lg hover:shadow-xl disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
             >
               <Lock className="w-5 h-5" />
-              {changePasswordMutation.isPending ? 'Cambiando...' : 'Cambiar Contraseña'}
+              {changePasswordMutation.isLoading ? 'Cambiando...' : 'Cambiar Contraseña'}
             </button>
           </form>
 
@@ -358,9 +361,9 @@ export default function ProfilePage() {
               <div className="text-sm text-yellow-800">
                 <p className="font-semibold mb-1">Consejos de seguridad:</p>
                 <ul className="list-disc list-inside space-y-1 text-xs">
-                  <li>Usa una contraseña única que no uses en otros sitios</li>
-                  <li>Combina letras, números y símbolos</li>
-                  <li>Cambia tu contraseña regularmente</li>
+                  <li>Usá una contraseña única que no uses en otros sitios</li>
+                  <li>Combiná letras, números y símbolos</li>
+                  <li>Cambiá tu contraseña regularmente</li>
                   <li>Nunca compartas tu contraseña</li>
                 </ul>
               </div>

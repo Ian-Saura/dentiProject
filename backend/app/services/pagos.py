@@ -32,7 +32,7 @@ class PagosService:
             limit=limit,
             offset=offset,
         )
-        return [PagoOut.model_validate(p) for p in pagos if float(p.monto or 0) > 0]
+        return [PagoOut.model_validate(p) for p in pagos]
 
     @staticmethod
     def create_pago(db: Session, dto: PagoCreate, usuario_id: int) -> PagoOut:

@@ -1,7 +1,8 @@
 from __future__ import annotations
 
+from fastapi import HTTPException
 from sqlalchemy.orm import Session
-from sqlalchemy import func, or_
+from sqlalchemy import func
 
 from app.repositories import (
     count_pacientes,
@@ -13,6 +14,28 @@ from app.repositories import (
 )
 from app.schemas import PacienteCreate, PacienteOut, PacienteUpdate
 from app.models import Paciente
+
+# Largo de las columnas de texto médico en models/pacientes.py
+MAX_TEXTO_MEDICO = 1000
+
+
+def _es_dni_temporal(dni: str | None) -> bool:
+    # "CSV-": importación; "TEMP-": migración que hizo obligatorio el DNI
+    return not dni or dni.startswith(("CSV", "TEMP-"))
+
+
+def _unir_textos(principal: str | None, duplicado: str | None) -> str | None:
+    """Junta dos textos médicos sin repetir los renglones iguales."""
+    # Se comparan renglones enteros: "Penicilina" está contenido en "Sin alergia
+    # a la penicilina" y no por eso se puede descartar.
+    renglones = [r.strip().lower() for r in (principal or "").splitlines()]
+    nuevos = [
+        r.strip() for r in (duplicado or "").splitlines()
+        if r.strip() and r.strip().lower() not in renglones
+    ]
+    if not nuevos:
+        return principal
+    return "\n".join([principal.strip(), *nuevos] if (principal or "").strip() else nuevos)
 
 
 class PacientesService:
@@ -121,7 +144,8 @@ class PacientesService:
     ) -> PacienteOut | None:
         """
         Merge duplicate patient into principal patient.
-        Moves all consultas from duplicate to principal and deletes duplicate.
+        Moves consultas, presupuestos, pagos and turnos from duplicate to principal,
+        completes the principal's data and deletes duplicate.
         
         Args:
             db: Database session
@@ -133,54 +157,73 @@ class PacientesService:
             PacienteOut: Updated principal patient or None if error
         """
         from app.models import Consulta, Pago, Presupuesto
-        
+        from app.models.turnos import Turno
+
+        if paciente_principal_id == paciente_duplicado_id:
+            raise HTTPException(status_code=400, detail="No podés fusionar un paciente consigo mismo")
+
         # Verify both patients belong to user
-        principal = db.query(Paciente).filter(
-            Paciente.id == paciente_principal_id,
-            Paciente.usuario_id == usuario_id
-        ).first()
-        
-        duplicado = db.query(Paciente).filter(
-            Paciente.id == paciente_duplicado_id,
-            Paciente.usuario_id == usuario_id
-        ).first()
-        
+        pacientes = {
+            p.id: p
+            for p in db.query(Paciente).filter(
+                Paciente.id.in_([paciente_principal_id, paciente_duplicado_id]),
+                Paciente.usuario_id == usuario_id
+            ).order_by(Paciente.id).with_for_update()
+        }
+        principal = pacientes.get(paciente_principal_id)
+        duplicado = pacientes.get(paciente_duplicado_id)
+
         if not principal or not duplicado:
             return None
-        
-        # Move all consultas, presupuestos and pagos from duplicate to principal
-        db.query(Consulta).filter(
-            Consulta.paciente_id == paciente_duplicado_id
-        ).update({"paciente_id": paciente_principal_id})
-        db.query(Presupuesto).filter(
-            Presupuesto.paciente_id == paciente_duplicado_id
-        ).update({"paciente_id": paciente_principal_id})
-        db.query(Pago).filter(
-            Pago.paciente_id == paciente_duplicado_id
-        ).update({"paciente_id": paciente_principal_id})
-        
-        # Update principal patient with any missing data from duplicate
-        if not principal.dni or principal.dni.startswith('CSV'):
-            if duplicado.dni and not duplicado.dni.startswith('CSV'):
-                principal.dni = duplicado.dni
-        
-        if not principal.telefono and duplicado.telefono:
-            principal.telefono = duplicado.telefono
-        
-        if not principal.email and duplicado.email:
-            principal.email = duplicado.email
-        
-        if not principal.fecha_nacimiento and duplicado.fecha_nacimiento:
-            principal.fecha_nacimiento = duplicado.fecha_nacimiento
-        
-        if not principal.direccion and duplicado.direccion:
-            principal.direccion = duplicado.direccion
-        
-        if not principal.obra_social and duplicado.obra_social:
-            principal.obra_social = duplicado.obra_social
-        
-        # Delete duplicate patient
+
+        # Datos que gana el principal: se conserva lo suyo y se completa lo vacío
+        cambios = {}
+        for campo in (
+            "telefono", "email", "fecha_nacimiento", "direccion", "obra_social",
+            "numero_afiliado", "contacto_emergencia",
+        ):
+            if not getattr(principal, campo) and getattr(duplicado, campo):
+                cambios[campo] = getattr(duplicado, campo)
+
+        # Datos médicos: si los dos tienen algo distinto se guardan ambos
+        for campo, nombre_campo in (
+            ("alergias", "las alergias"),
+            ("medicamentos_actuales", "los medicamentos actuales"),
+            ("observaciones_medicas", "las observaciones médicas"),
+        ):
+            texto = _unir_textos(getattr(principal, campo), getattr(duplicado, campo))
+            if texto == getattr(principal, campo):
+                continue
+            if len(texto) > MAX_TEXTO_MEDICO:
+                raise HTTPException(
+                    status_code=409,
+                    detail=f"Al juntar {nombre_campo} de los dos pacientes se superan los "
+                    f"{MAX_TEXTO_MEDICO} caracteres. Acortá el texto en uno de los dos y volvé a probar.",
+                )
+            cambios[campo] = texto
+
+        previos = list(principal.tratamientos_previos or [])
+        nuevos = [t for t in (duplicado.tratamientos_previos or []) if t not in previos]
+        if nuevos:
+            cambios["tratamientos_previos"] = previos + nuevos
+
+        if _es_dni_temporal(principal.dni) and not _es_dni_temporal(duplicado.dni):
+            cambios["dni"] = duplicado.dni
+
+        # Move all consultas, presupuestos, pagos and turnos from duplicate to principal
+        for modelo in (Consulta, Presupuesto, Pago, Turno):
+            db.query(modelo).filter(
+                modelo.paciente_id == paciente_duplicado_id
+            ).update({"paciente_id": paciente_principal_id})
+
+        # Primero se elimina el duplicado: en un mismo flush SQLAlchemy haría antes
+        # el UPDATE y el DNI copiado chocaría con el del duplicado.
+        db.expire(duplicado)
         db.delete(duplicado)
+        db.flush()
+
+        for campo, valor in cambios.items():
+            setattr(principal, campo, valor)
         db.commit()
         db.refresh(principal)
         

@@ -8,13 +8,14 @@ import LoadingSpinner from '@/components/LoadingSpinner';
 import AnimatedCard from '@/components/AnimatedCard';
 import UpgradeBanner from '../components/UpgradeBanner';
 import { motion } from 'framer-motion';
-import { formatCurrency } from '@/utils/formatNumber';
+import { formatPesos } from '@/utils/dinero';
 import { saludoDelDia } from '@/utils/saludo';
 import { etiquetaEspecialidad } from '@/utils/etiquetas';
 import {
   DollarSign,
   Calendar,
   TrendingUp,
+  TrendingDown,
   Award,
   Clock,
   Users,
@@ -25,33 +26,74 @@ import {
   Zap,
 } from 'lucide-react';
 
+// Los números cambian pocas veces por día. Con la pestaña en segundo plano no se consulta.
+const ACTUALIZACION = { refetchInterval: 5 * 60 * 1000, refetchIntervalInBackground: false };
+
+const dosDigitos = (n: number) => String(n).padStart(2, '0');
+const formatearHora = (d: Date) => `${dosDigitos(d.getHours())}:${dosDigitos(d.getMinutes())}`;
+const formatearFecha = (d: Date) => `${dosDigitos(d.getDate())}/${dosDigitos(d.getMonth() + 1)}/${d.getFullYear()}`;
+
+const formatearCrecimiento = (porcentaje: number) =>
+  `${porcentaje > 0 ? '+' : ''}${porcentaje.toLocaleString('es-AR', { maximumFractionDigits: 1 })}%`;
+
+const ErrorDeCarga: React.FC<{ texto: string; onReintentar: () => void }> = ({ texto, onReintentar }) => (
+  <div role="alert" className="bg-red-50 border border-red-200 rounded-2xl p-6 text-center">
+    <p className="text-red-800 font-medium">{texto}</p>
+    <button type="button" onClick={onReintentar} className="btn-secondary mt-4">
+      Reintentar
+    </button>
+  </div>
+);
+
 const DashboardPage: React.FC = () => {
   const { user } = useAuth();
 
   // Fetch analytics data
-  const { data: resumen, isLoading: resumenLoading } = useQuery(
-    'analytics-resumen',
-    analyticsService.getResumen,
-    { refetchInterval: 30000 } // Refresh every 30 seconds
-  );
+  const {
+    data: resumen,
+    isLoading: resumenLoading,
+    isError: resumenError,
+    refetch: refetchResumen,
+    dataUpdatedAt,
+  } = useQuery('analytics-resumen', analyticsService.getResumen, ACTUALIZACION);
 
-  const { data: kpis, isLoading: kpisLoading } = useQuery(
-    'analytics-kpis',
-    analyticsService.getKPIs,
-    { refetchInterval: 30000 }
-  );
+  const {
+    data: kpis,
+    isLoading: kpisLoading,
+    isError: kpisError,
+    refetch: refetchKpis,
+  } = useQuery('analytics-kpis', analyticsService.getKPIs, ACTUALIZACION);
 
-  const { data: costos, isLoading: costosLoading } = useQuery(
-    'costos-analisis',
-    analyticsService.getCostosAnalisis,
-    { refetchInterval: 60000 } // Refresh every minute
-  );
+  const {
+    data: costos,
+    isLoading: costosLoading,
+    isError: costosError,
+    refetch: refetchCostos,
+  } = useQuery('costos-analisis', analyticsService.getCostosAnalisis, ACTUALIZACION);
 
-  const { data: puntoEquilibrio, isLoading: equilibrioLoading } = useQuery(
-    'punto-equilibrio',
-    analyticsService.getPuntoEquilibrio,
-    { refetchInterval: 60000 }
-  );
+  const {
+    data: puntoEquilibrio,
+    isLoading: equilibrioLoading,
+    isError: equilibrioError,
+    refetch: refetchEquilibrio,
+  } = useQuery('punto-equilibrio', analyticsService.getPuntoEquilibrio, ACTUALIZACION);
+
+  // Si falla una actualización pero ya había datos, se siguen mostrando los anteriores
+  const fallaronMetricas = (resumenError && !resumen) || (kpisError && !kpis);
+  const fallaronCostos = (costosError && !costos) || (equilibrioError && !puntoEquilibrio);
+
+  const reintentarMetricas = () => {
+    if (!resumen) refetchResumen();
+    if (!kpis) refetchKpis();
+  };
+  const reintentarCostos = () => {
+    if (!costos) refetchCostos();
+    if (!puntoEquilibrio) refetchEquilibrio();
+  };
+
+  const crecimiento = kpis?.crecimiento_mensual || 0;
+  const diasUltima = kpis?.dias_desde_ultima_consulta ?? 0;
+  const actualizado = dataUpdatedAt ? new Date(dataUpdatedAt) : null;
 
   // Sin costos fijos cargados la cuenta daría 0/0: se muestra un estado sin datos en vez de "NaN%".
   const horasNecesarias = puntoEquilibrio ? Math.ceil(puntoEquilibrio.consultas_necesarias_mes) : 0;
@@ -76,12 +118,14 @@ const DashboardPage: React.FC = () => {
     );
   }
 
+  const diasRestantes = planStatus?.dias_restantes;
+
   return (
     <div className="space-y-6">
       {/* Upgrade Banner - Only show if on trial */}
-      {planStatus?.plan === 'trial' && planStatus?.dias_restantes !== undefined && planStatus.dias_restantes >= 0 && (
+      {planStatus?.plan === 'trial' && typeof diasRestantes === 'number' && diasRestantes >= 0 && (
         <UpgradeBanner 
-          diasRestantes={planStatus.dias_restantes} 
+          diasRestantes={diasRestantes} 
           onUpgrade={handleUpgrade}
         />
       )}
@@ -113,9 +157,10 @@ const DashboardPage: React.FC = () => {
               transition={{ delay: 0.3 }}
               className="text-white/90 mt-2 text-sm sm:text-base md:text-lg font-medium"
             >
-              Dashboard Premium{user?.especialidad ? ` · ${etiquetaEspecialidad(user.especialidad)}` : ''}
+              Resumen de tu consultorio{user?.especialidad ? ` · ${etiquetaEspecialidad(user.especialidad)}` : ''}
             </motion.p>
           </div>
+          {actualizado && (
           <motion.div
             initial={{ opacity: 0, scale: 0.9 }}
             animate={{ opacity: 1, scale: 1 }}
@@ -124,13 +169,18 @@ const DashboardPage: React.FC = () => {
           >
             <p className="text-white/70 text-sm flex items-center gap-2">
               <Zap className="h-4 w-4" />
-              Actualización en vivo
+              Última actualización
             </p>
-            <p className="font-bold text-lg">{new Date().toLocaleTimeString('es-ES')}</p>
+            <p className="font-bold text-lg">{formatearHora(actualizado)}</p>
           </motion.div>
+          )}
         </div>
       </motion.div>
 
+      {fallaronMetricas ? (
+        <ErrorDeCarga texto="No pudimos cargar tus métricas." onReintentar={reintentarMetricas} />
+      ) : (
+      <>
       {/* Instagram-Style Main Metrics */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <AnimatedCard delay={0.1}>
@@ -145,11 +195,11 @@ const DashboardPage: React.FC = () => {
               </div>
               <p className="text-white/90 text-xs font-medium mb-1">Ingresos Totales</p>
               <p className="text-2xl font-bold mb-1">
-                ${(resumen?.ingreso_total || 0).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                {formatPesos(resumen?.ingreso_total || 0)}
               </p>
               <div className="flex items-center gap-1 text-white/80 text-xs">
-                <TrendingUp className="h-3 w-3" />
-                <span>+{kpis?.crecimiento_mensual || 0}% este mes</span>
+                {crecimiento < 0 ? <TrendingDown className="h-3 w-3" /> : <TrendingUp className="h-3 w-3" />}
+                <span>{formatearCrecimiento(crecimiento)} este mes</span>
               </div>
             </div>
           </motion.div>
@@ -184,7 +234,7 @@ const DashboardPage: React.FC = () => {
               </div>
               <p className="text-white/90 text-xs font-medium mb-1">Promedio/Prestación</p>
               <p className="text-2xl font-bold mb-1">
-                ${(resumen?.promedio_consulta || 0).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                {formatPesos(resumen?.promedio_consulta || 0)}
               </p>
               <p className="text-white/80 text-xs font-medium">valor promedio</p>
             </div>
@@ -201,9 +251,9 @@ const DashboardPage: React.FC = () => {
               <div className="bg-white/20 backdrop-blur-sm w-11 h-11 rounded-xl flex items-center justify-center mb-3 shadow-lg">
                 <Award className="h-5 w-5" />
               </div>
-              <p className="text-white/90 text-xs font-medium mb-1">Más Popular</p>
-              <p className="text-base font-bold mb-1 leading-tight truncate">{resumen?.tratamiento_popular || 'Sin datos aún'}</p>
-              <p className="text-white/80 text-xs font-medium">tratamiento top</p>
+              <p className="text-white/90 text-xs font-medium mb-1">Más frecuente</p>
+              <p className="text-base font-bold mb-1 leading-tight truncate">{!resumen?.total_consultas ? 'Sin datos aún' : resumen.tratamiento_popular}</p>
+              <p className="text-white/80 text-xs font-medium">tratamiento más realizado</p>
             </div>
           </motion.div>
         </AnimatedCard>
@@ -213,16 +263,16 @@ const DashboardPage: React.FC = () => {
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-6">
         <AnimatedCard delay={0.3} className="h-full">
           <MetricCard
-            title="Última Consulta"
-            value={!resumen?.total_consultas ? 'Sin registros' : kpis?.dias_desde_ultima_consulta ? `${kpis.dias_desde_ultima_consulta} días` : 'Hoy'}
+            title="Última Prestación"
+            value={!resumen?.total_consultas ? 'Sin registros' : diasUltima > 0 ? `Hace ${diasUltima} ${diasUltima === 1 ? 'día' : 'días'}` : 'Hoy'}
             icon={Clock}
-            color={kpis?.dias_desde_ultima_consulta && kpis.dias_desde_ultima_consulta > 7 ? 'red' : 'green'}
+            color={diasUltima > 7 ? 'red' : 'green'}
           />
         </AnimatedCard>
         <AnimatedCard delay={0.35} className="h-full">
           <MetricCard
             title="Esta Semana"
-            value={`${kpis?.consultas_ultima_semana || 0} prestaciones`}
+            value={`${kpis?.consultas_ultima_semana || 0} ${kpis?.consultas_ultima_semana === 1 ? 'prestación' : 'prestaciones'}`}
             icon={Users}
             color="blue"
           />
@@ -230,12 +280,18 @@ const DashboardPage: React.FC = () => {
         <AnimatedCard delay={0.4} className="h-full">
           <MetricCard
             title="Promedio Diario"
-            value={`$${formatCurrency(kpis?.ingreso_promedio_diario || 0, 0)} ARS`}
+            value={formatPesos(kpis?.ingreso_promedio_diario || 0)}
             icon={Activity}
             color="green"
           />
         </AnimatedCard>
       </div>
+      </>
+      )}
+
+      {fallaronCostos && (
+        <ErrorDeCarga texto="No pudimos cargar tu análisis de costos y tu punto de equilibrio." onReintentar={reintentarCostos} />
+      )}
 
       {/* Cost Analysis Alert */}
       {costos && costos.costo_total_anual > 0 && (
@@ -252,10 +308,10 @@ const DashboardPage: React.FC = () => {
                   Análisis de Costos Automático
                 </h3>
                 <p className="mt-2 sm:mt-3 opacity-90 text-sm sm:text-base md:text-lg">
-                  Su costo real por hora: <strong>${formatCurrency(costos.costo_hora_ars, 2)} ARS</strong>
+                  Tu costo real por hora: <strong>{formatPesos(costos.costo_hora_ars)}</strong>
                 </p>
                 <p className="opacity-90 text-sm sm:text-base md:text-lg">
-                  Precio mínimo recomendado (50% margen): <strong>${formatCurrency(costos.costo_hora_ars * 1.5, 2)} ARS</strong>
+                  Precio mínimo recomendado por hora (50% de margen): <strong>{formatPesos(costos.costo_hora_ars * 1.5)}</strong>
                 </p>
               </div>
             </div>
@@ -296,12 +352,12 @@ const DashboardPage: React.FC = () => {
                   <p className={`text-xs font-semibold mt-1 ${
                     (puntoEquilibrio.consultas_ultimo_mes - Math.ceil(puntoEquilibrio.consultas_necesarias_mes)) >= 0 ? 'text-green-300' : 'text-red-300'
                   }`}>
-                    {(puntoEquilibrio.consultas_ultimo_mes - Math.ceil(puntoEquilibrio.consultas_necesarias_mes)) >= 0 ? '+' : ''}{(puntoEquilibrio.consultas_ultimo_mes - Math.ceil(puntoEquilibrio.consultas_necesarias_mes))} vs equilibrio
+                    {(puntoEquilibrio.consultas_ultimo_mes - Math.ceil(puntoEquilibrio.consultas_necesarias_mes)) >= 0 ? '+' : ''}{(puntoEquilibrio.consultas_ultimo_mes - Math.ceil(puntoEquilibrio.consultas_necesarias_mes))} respecto del equilibrio
                   </p>
                 </div>
                 <div className="bg-white/10 rounded-lg p-3 sm:p-4">
                   <p className="text-xs sm:text-sm opacity-90">% Equilibrio Alcanzado</p>
-                  <p className="text-xl sm:text-2xl font-bold">{porcentajeEquilibrio === null ? '—' : `${porcentajeEquilibrio.toFixed(1)}%`}</p>
+                  <p className="text-xl sm:text-2xl font-bold">{porcentajeEquilibrio === null ? '—' : `${porcentajeEquilibrio.toLocaleString('es-AR', { maximumFractionDigits: 1 })}%`}</p>
                   <p className="text-xs opacity-75 mt-1">
                     {porcentajeEquilibrio === null ? 'Cargá tus costos fijos para verlo' : porcentajeEquilibrio >= 100 ? 'En equilibrio' : 'Por debajo'}
                   </p>
@@ -310,26 +366,26 @@ const DashboardPage: React.FC = () => {
               <div className="mt-4 grid grid-cols-2 gap-4 text-xs sm:text-sm">
                 <div>
                   <p className="opacity-75">Ingreso necesario/mes:</p>
-                  <p className="font-semibold">${formatCurrency(puntoEquilibrio.ingreso_necesario_mes, 0)} ARS</p>
+                  <p className="font-semibold">{formatPesos(puntoEquilibrio.ingreso_necesario_mes)}</p>
                 </div>
                 <div>
                   <p className="opacity-75">Precio promedio/hora:</p>
-                  <p className="font-semibold">${formatCurrency(puntoEquilibrio.precio_promedio, 0)} ARS</p>
+                  <p className="font-semibold">{formatPesos(puntoEquilibrio.precio_promedio)}</p>
                 </div>
                 <div>
                   <p className="opacity-75">Costos fijos mensuales:</p>
-                  <p className="font-semibold">${formatCurrency(puntoEquilibrio.costos_fijos_mensuales, 0)} ARS</p>
+                  <p className="font-semibold">{formatPesos(puntoEquilibrio.costos_fijos_mensuales)}</p>
                 </div>
                 <div>
                   <p className="opacity-75">Margen de contribución:</p>
-                  <p className="font-semibold">${formatCurrency(puntoEquilibrio.margen_contribucion, 0)} ARS</p>
+                  <p className="font-semibold">{formatPesos(puntoEquilibrio.margen_contribucion)}</p>
                 </div>
               </div>
                 {puntoEquilibrio.consultas_ultimo_mes < Math.ceil(puntoEquilibrio.consultas_necesarias_mes) && (
                   <div className="mt-4 bg-white/20 rounded-lg p-3">
                     <p className="text-xs sm:text-sm font-semibold">Recomendación:</p>
                     <p className="text-xs sm:text-sm mt-1">
-                      Necesitas {Math.ceil(puntoEquilibrio.consultas_necesarias_mes) - puntoEquilibrio.consultas_ultimo_mes} horas más 
+                      Necesitás {Math.ceil(puntoEquilibrio.consultas_necesarias_mes) - puntoEquilibrio.consultas_ultimo_mes} horas más 
                       este mes para alcanzar el punto de equilibrio.
                     </p>
                   </div>
@@ -349,12 +405,12 @@ const DashboardPage: React.FC = () => {
               <Activity className="w-6 h-6 text-white" />
             </div>
             <div className="flex-1">
-              <h3 className="font-bold text-blue-900 text-lg">Dashboard en Tiempo Real</h3>
+              <h3 className="font-bold text-blue-900 text-lg">Tus números, siempre al día</h3>
               <p className="text-sm text-blue-700 mt-1">
-                Los datos se actualizan automáticamente desde la base de datos. 
+                Los datos se actualizan automáticamente cada pocos minutos.
                 {resumen?.total_consultas === 0 && (
                   <span className="block mt-2 font-semibold text-dental-600">
-                    Comienza agregando prestaciones para ver analytics detallados.
+                    Empezá cargando prestaciones para ver tus métricas en detalle.
                   </span>
                 )}
               </p>
@@ -364,20 +420,19 @@ const DashboardPage: React.FC = () => {
       </AnimatedCard>
 
       {/* Footer */}
-      <motion.div
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        transition={{ delay: 0.6 }}
-        className="text-center text-sm text-gray-500 py-4 flex items-center justify-center gap-2"
-      >
-        <Sparkles className="h-4 w-4 text-dental-500" />
-        <span className="font-medium">Dashboard actualizado: {new Date().toLocaleString('es-ES')}</span>
-        <span>•</span>
-        <span className="flex items-center gap-1">
-          <div className="w-2 h-2 bg-green-500 rounded-full animate-pulse"></div>
-          Conectado a API
-        </span>
-      </motion.div>
+      {actualizado && (
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          transition={{ delay: 0.6 }}
+          className="text-center text-sm text-gray-500 py-4 flex items-center justify-center gap-2"
+        >
+          <Sparkles className="h-4 w-4 text-dental-500" />
+          <span className="font-medium">
+            Datos actualizados el {formatearFecha(actualizado)} a las {formatearHora(actualizado)}
+          </span>
+        </motion.div>
+      )}
     </div>
   );
 };

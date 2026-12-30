@@ -1,11 +1,12 @@
 from __future__ import annotations
 
-from datetime import date, timedelta
+from datetime import timedelta
 from typing import Dict, List, Optional
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session, joinedload
 
+from app.core.tiempo import hoy_argentina
 from app.models import Paciente, PrestacionUsuario, Presupuesto, PresupuestoItem
 from app.models.presupuestos import EstadoPresupuesto
 from app.schemas import PresupuestoCreate, PresupuestoUpdate
@@ -15,10 +16,24 @@ def _item_subtotal(cantidad: float, precio_unitario: float) -> float:
     return round(float(cantidad) * float(precio_unitario), 2)
 
 
+def reabrir_presupuesto(presupuesto: Presupuesto) -> None:
+    """Vuelve a dejar disponible un presupuesto aceptado cuya prestación se eliminó."""
+    presupuesto.consulta_id = None
+    presupuesto.estado = (
+        EstadoPresupuesto.vencido.value
+        if presupuesto.fecha_vencimiento < hoy_argentina()
+        else EstadoPresupuesto.vigente.value
+    )
+
+
 def _refresh_estado(presupuesto: Presupuesto) -> None:
+    # Aceptar siempre crea la prestación: si no está, es que la eliminaron
+    if presupuesto.estado == EstadoPresupuesto.aceptado.value and presupuesto.consulta_id is None:
+        reabrir_presupuesto(presupuesto)
+        return
     if presupuesto.estado in (EstadoPresupuesto.aceptado.value, EstadoPresupuesto.rechazado.value):
         return
-    if presupuesto.fecha_vencimiento < date.today():
+    if presupuesto.fecha_vencimiento < hoy_argentina():
         presupuesto.estado = EstadoPresupuesto.vencido.value
 
 
@@ -43,16 +58,18 @@ def list_presupuestos(
     presupuestos = db.execute(query).unique().scalars().all()
     for presupuesto in presupuestos:
         _refresh_estado(presupuesto)
-    if presupuestos:
+    if any(db.is_modified(presupuesto) for presupuesto in presupuestos):
         db.commit()
+        # El commit vence lo cargado: se relee todo junto y no fila por fila
+        presupuestos = db.execute(query).unique().scalars().all()
     return presupuestos
 
 
 def count_presupuestos(db: Session, usuario_id: int, paciente_id: Optional[int] = None) -> int:
-    query = select(Presupuesto).where(Presupuesto.usuario_id == usuario_id)
+    query = select(func.count(Presupuesto.id)).where(Presupuesto.usuario_id == usuario_id)
     if paciente_id:
         query = query.where(Presupuesto.paciente_id == paciente_id)
-    return len(db.execute(query).scalars().all())
+    return db.execute(query).scalar_one()
 
 
 def get_presupuesto(db: Session, presupuesto_id: int, usuario_id: int) -> Optional[Presupuesto]:
@@ -78,7 +95,7 @@ def create_presupuesto(db: Session, dto: PresupuestoCreate, usuario_id: int) -> 
     if not paciente:
         raise ValueError("Paciente no pertenece al usuario")
 
-    fecha_emision = dto.fecha_emision or date.today()
+    fecha_emision = dto.fecha_emision or hoy_argentina()
     presupuesto = Presupuesto(
         usuario_id=usuario_id,
         paciente_id=dto.paciente_id,
@@ -115,6 +132,9 @@ def update_presupuesto(
     if presupuesto.estado == EstadoPresupuesto.aceptado.value:
         raise ValueError("No se puede editar un presupuesto aceptado")
 
+    if dto.estado == EstadoPresupuesto.aceptado:
+        raise ValueError("Para aceptar el presupuesto usá la opción Aceptar, así se crea la prestación")
+
     data = dto.model_dump(exclude_unset=True)
     items = data.pop("items", None)
     if "titulo" in data and data["titulo"]:
@@ -134,7 +154,7 @@ def update_presupuesto(
         if presupuesto.estado not in (EstadoPresupuesto.aceptado.value, EstadoPresupuesto.rechazado.value):
             presupuesto.estado = (
                 EstadoPresupuesto.vencido.value
-                if presupuesto.fecha_vencimiento < date.today()
+                if presupuesto.fecha_vencimiento < hoy_argentina()
                 else EstadoPresupuesto.vigente.value
             )
 

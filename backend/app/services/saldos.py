@@ -9,6 +9,26 @@ from sqlalchemy.orm import Session
 from app.models import Consulta, Pago
 
 
+# Una prestación sin ninguna fila en `pagos` es anterior al registro de pagos (o
+# importada) y se toma como cobrada. Una con filas que suman $0 se debe entera.
+# Por eso una prestación que lleva pagos siempre conserva al menos una fila,
+# aunque sea de $0: create_consulta la crea y delete_pago la repone.
+
+
+def marcar_sin_pagos(db: Session, consulta: Consulta) -> None:
+    """Deja asentado que la prestación lleva pagos aunque hoy no tenga ninguno."""
+    db.add(Pago(
+        usuario_id=consulta.usuario_id,
+        paciente_id=consulta.paciente_id,
+        consulta_id=consulta.id,
+        presupuesto_id=consulta.presupuesto_id,
+        monto=0,
+        medio_pago=consulta.medio_pago.value if hasattr(consulta.medio_pago, "value") else consulta.medio_pago,
+        fecha=consulta.fecha_consulta,
+        notas="Sin pagos registrados",
+    ))
+
+
 def sum_pagos_por_consulta(db: Session, usuario_id: int, consulta_ids: Optional[Iterable[int]] = None) -> Dict[int, float]:
     query = (
         select(Pago.consulta_id, func.coalesce(func.sum(Pago.monto), 0))

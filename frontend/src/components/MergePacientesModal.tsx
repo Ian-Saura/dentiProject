@@ -2,9 +2,14 @@ import React, { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from 'react-query';
 import { X, Users, AlertTriangle, Check, Loader2, Phone, Mail, Hash, Search } from 'lucide-react';
 import { pacientesService } from '@/services';
+import { coincideBusqueda, mostrarErrorDeApi, textoDeBusqueda } from '@/services/pacientes';
+import { confirmDialog } from '@/components/ConfirmDialog';
 import { Paciente } from '@/types';
 import toast from 'react-hot-toast';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion } from 'framer-motion';
+
+// Cuántas tarjetas se dibujan como máximo: con cientos de pacientes el buscador se vuelve lento.
+const MAX_TARJETAS = 50;
 
 interface MergePacientesModalProps {
   isOpen: boolean;
@@ -17,25 +22,28 @@ export default function MergePacientesModal({ isOpen, onClose }: MergePacientesM
   const [searchQuery, setSearchQuery] = useState('');
   const queryClient = useQueryClient();
 
-  // Fetch all patients
-  const { data: allPatients = [], isLoading: loadingPatients } = useQuery(
+  // Mismo límite que las demás pantallas: comparten la clave 'pacientes' y, con un límite
+  // menor, la lista quedaba cortada en toda la app.
+  const { data: allPatients, isLoading: loadingPatients, isError, refetch } = useQuery(
     'pacientes',
-    () => pacientesService.getPacientes({ limit: 1000 }),
+    () => pacientesService.getPacientes({ limit: 5000 }),
     { enabled: isOpen }
   );
 
+  const searchIndex = React.useMemo(
+    () => (allPatients ?? []).map((paciente) => ({ paciente, texto: textoDeBusqueda(paciente) })),
+    [allPatients]
+  );
+
   // Filter patients by search
-  const filteredPatients = React.useMemo(() => {
-    if (!Array.isArray(allPatients)) return [];
-    if (!searchQuery.trim()) return allPatients;
-    const query = searchQuery.toLowerCase();
-    return allPatients.filter(p => {
-      const fullName = `${p.nombre} ${p.apellido}`.toLowerCase();
-      return fullName.includes(query) || 
-             p.dni?.toLowerCase().includes(query) ||
-             p.email?.toLowerCase().includes(query);
-    });
-  }, [allPatients, searchQuery]);
+  const filteredPatients = React.useMemo(
+    () =>
+      searchIndex
+        .filter((item) => !searchQuery.trim() || coincideBusqueda(item.texto, searchQuery))
+        .map((item) => item.paciente),
+    [searchIndex, searchQuery]
+  );
+  const visiblePatients = filteredPatients.slice(0, MAX_TARJETAS);
 
   // Merge mutation
   const mergeMutation = useMutation(
@@ -45,31 +53,55 @@ export default function MergePacientesModal({ isOpen, onClose }: MergePacientesM
       onSuccess: () => {
         toast.success('¡Pacientes fusionados exitosamente!');
         queryClient.invalidateQueries('pacientes');
-        queryClient.invalidateQueries('patient-duplicates');
+        // Lo del duplicado pasó al principal: refrescar también la ficha, las deudas y la agenda.
+        queryClient.invalidateQueries('paciente');
+        queryClient.invalidateQueries('consultas');
+        queryClient.invalidateQueries('patient-consultas');
+        queryClient.invalidateQueries('patient-presupuestos');
+        queryClient.invalidateQueries('deuda-resumen');
+        queryClient.invalidateQueries('turnos');
         setSelectedPrincipal(null);
         setSelectedDuplicate(null);
       },
-      onError: (error: any) => {
-        toast.error(error.response?.data?.detail || 'Error al fusionar pacientes');
-      },
+      onError: (error) => mostrarErrorDeApi(error, 'No se pudieron fusionar los pacientes'),
     }
   );
 
-  const handleMerge = () => {
+  const handleMerge = async () => {
     if (!selectedPrincipal || !selectedDuplicate) {
-      toast.error('Debes seleccionar ambos pacientes');
+      toast.error('Tenés que elegir los dos pacientes');
       return;
     }
 
     if (selectedPrincipal.id === selectedDuplicate.id) {
-      toast.error('No puedes fusionar un paciente consigo mismo');
+      toast.error('No podés fusionar un paciente consigo mismo');
       return;
     }
+
+    const describir = (p: Paciente) => `${p.nombre} ${p.apellido}${p.dni ? ` (DNI ${p.dni})` : ''}`;
+    const confirmed = await confirmDialog({
+      title: '¿Fusionar estos pacientes?',
+      message:
+        `Se mantiene: ${describir(selectedPrincipal)}\n` +
+        `Se elimina: ${describir(selectedDuplicate)}\n\n` +
+        'Las prestaciones, los pagos, los presupuestos y los turnos del eliminado pasan al que se mantiene.\n' +
+        'Esta acción no se puede deshacer.',
+      confirmLabel: 'Fusionar y eliminar duplicado',
+      tone: 'danger',
+    });
+    if (!confirmed) return;
 
     mergeMutation.mutate({
       principalId: selectedPrincipal.id,
       duplicateId: selectedDuplicate.id,
     });
+  };
+
+  const handleClose = () => {
+    setSelectedPrincipal(null);
+    setSelectedDuplicate(null);
+    setSearchQuery('');
+    onClose();
   };
 
   if (!isOpen) return null;
@@ -90,12 +122,13 @@ export default function MergePacientesModal({ isOpen, onClose }: MergePacientesM
               <div>
                 <h2 className="text-2xl font-bold">Fusionar Pacientes</h2>
                 <p className="text-purple-100 text-sm mt-1">
-                  Selecciona los pacientes que deseas fusionar
+                  Elegí los pacientes que querés fusionar
                 </p>
               </div>
             </div>
             <button
-              onClick={onClose}
+              onClick={handleClose}
+              aria-label="Cerrar"
               className="text-white hover:bg-white/20 p-2 rounded-lg transition-colors"
             >
               <X className="h-6 w-6" />
@@ -109,6 +142,16 @@ export default function MergePacientesModal({ isOpen, onClose }: MergePacientesM
             <div className="flex items-center justify-center h-64">
               <Loader2 className="h-8 w-8 animate-spin text-purple-600" />
             </div>
+          ) : isError && !allPatients ? (
+            <div className="text-center py-12">
+              <p className="text-gray-600 mb-4">No se pudieron cargar los pacientes.</p>
+              <button
+                onClick={() => refetch()}
+                className="px-4 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 transition-colors"
+              >
+                Reintentar
+              </button>
+            </div>
           ) : (
             <div className="space-y-6">
                 {/* Search */}
@@ -117,6 +160,7 @@ export default function MergePacientesModal({ isOpen, onClose }: MergePacientesM
                   <input
                     type="text"
                     placeholder="Buscar paciente..."
+                    aria-label="Buscar paciente"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     className="w-full pl-10 pr-4 py-3 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500"
@@ -133,7 +177,7 @@ export default function MergePacientesModal({ isOpen, onClose }: MergePacientesM
                         {selectedPrincipal ? (
                           <p className="font-medium text-purple-900">{selectedPrincipal.nombre} {selectedPrincipal.apellido}</p>
                         ) : (
-                          <p className="text-gray-400 italic">Selecciona un paciente</p>
+                          <p className="text-gray-400 italic">Elegí un paciente</p>
                         )}
                       </div>
                       <div>
@@ -141,7 +185,7 @@ export default function MergePacientesModal({ isOpen, onClose }: MergePacientesM
                         {selectedDuplicate ? (
                           <p className="font-medium text-red-900">{selectedDuplicate.nombre} {selectedDuplicate.apellido}</p>
                         ) : (
-                          <p className="text-gray-400 italic">Selecciona un paciente</p>
+                          <p className="text-gray-400 italic">Elegí un paciente</p>
                         )}
                       </div>
                     </div>
@@ -155,8 +199,8 @@ export default function MergePacientesModal({ isOpen, onClose }: MergePacientesM
                     <div className="flex-1">
                       <h4 className="font-semibold text-blue-900 mb-1">Modo Manual</h4>
                       <p className="text-sm text-blue-800">
-                        Selecciona 2 pacientes: uno como principal (mantener) y otro como duplicado (eliminar). 
-                        Todas las consultas del duplicado se moverán al principal.
+                        Elegí 2 pacientes: uno como principal (mantener) y otro como duplicado (eliminar). 
+                        Las prestaciones, los pagos, los presupuestos y los turnos del duplicado pasan al principal.
                       </p>
                     </div>
                   </div>
@@ -164,7 +208,7 @@ export default function MergePacientesModal({ isOpen, onClose }: MergePacientesM
 
                 {/* Patients List */}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 max-h-96 overflow-y-auto">
-                  {filteredPatients.map((patient) => (
+                  {visiblePatients.map((patient) => (
                     <PatientCardManual
                       key={patient.id}
                       patient={patient}
@@ -175,6 +219,12 @@ export default function MergePacientesModal({ isOpen, onClose }: MergePacientesM
                     />
                   ))}
                 </div>
+
+                {filteredPatients.length > visiblePatients.length && (
+                  <p className="text-center text-sm text-gray-500">
+                    Se muestran {visiblePatients.length} de {filteredPatients.length} pacientes. Seguí escribiendo para encontrar al que buscás.
+                  </p>
+                )}
 
                 {filteredPatients.length === 0 && (
                   <div className="text-center py-12 text-gray-500">
@@ -188,7 +238,7 @@ export default function MergePacientesModal({ isOpen, onClose }: MergePacientesM
         {/* Footer */}
         {(selectedPrincipal || selectedDuplicate) && (
           <div className="border-t border-gray-200 p-6 bg-gray-50">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="text-sm text-gray-600">
                 {selectedPrincipal && selectedDuplicate ? (
                   <div className="flex items-center gap-2">
@@ -198,12 +248,12 @@ export default function MergePacientesModal({ isOpen, onClose }: MergePacientesM
                     </span>
                   </div>
                 ) : (
-                  'Selecciona los pacientes para fusionar'
+                  'Elegí los pacientes para fusionar'
                 )}
               </div>
               <div className="flex gap-3">
                 <button
-                  onClick={onClose}
+                  onClick={handleClose}
                   className="px-4 py-2 text-gray-700 hover:bg-gray-200 rounded-lg transition-colors"
                 >
                   Cancelar

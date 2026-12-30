@@ -1,34 +1,35 @@
-import React from 'react';
-import { motion } from 'framer-motion';
+import { useLayoutEffect } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import { LogOut } from 'lucide-react';
 
 export default function ImpersonationBanner() {
-  const { isImpersonating, exitImpersonation } = useAuth();
+  const { user, isImpersonating, exitImpersonation } = useAuth();
+
+  // Los menús y encabezados fijos usan esta medida para quedar debajo de la barra y no tapados por ella.
+  useLayoutEffect(() => {
+    if (!isImpersonating) return;
+    const raiz = document.documentElement;
+    raiz.style.setProperty('--alto-aviso', '3rem');
+    return () => {
+      raiz.style.removeProperty('--alto-aviso');
+    };
+  }, [isImpersonating]);
 
   if (!isImpersonating) return null;
 
   return (
-    <motion.div
-      initial={{ y: -100 }}
-      animate={{ y: 0 }}
-      exit={{ y: -100 }}
-      transition={{ type: 'spring', stiffness: 300, damping: 30 }}
-      className="fixed top-0 left-0 right-0 bg-orange-500 text-white p-3 text-center shadow-lg z-50 flex items-center justify-center gap-4"
-    >
-      <LogOut className="h-5 w-5" />
-      <span className="font-semibold">Modo Administrador: Estás viendo la aplicación como otro usuario.</span>
+    <div className="sticky top-0 z-50 flex h-12 items-center justify-center gap-3 bg-orange-500 px-3 text-white shadow-lg">
+      <span className="min-w-0 truncate text-sm font-semibold">
+        Estás usando la cuenta de {user?.nombre || user?.username}
+      </span>
       <button
+        type="button"
         onClick={exitImpersonation}
-        className="ml-4 bg-white text-orange-600 px-4 py-2 rounded-full font-bold text-sm hover:bg-orange-100 transition-colors"
+        className="flex flex-shrink-0 items-center gap-2 whitespace-nowrap rounded-full bg-white px-3 py-1.5 text-sm font-bold text-orange-600 transition-colors hover:bg-orange-100"
       >
-        Salir del Modo Admin
+        <LogOut className="h-4 w-4" />
+        Volver a mi cuenta
       </button>
-    </motion.div>
+    </div>
   );
 }
-
-
-
-
-

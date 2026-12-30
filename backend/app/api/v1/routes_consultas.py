@@ -66,7 +66,8 @@ def create_consulta(
         raise HTTPException(status_code=422, detail=str(e))
 
 
-@router.get("/{consulta_id}", response_model=ConsultaOut)
+# :int para no capturar /consultas/busqueda ni /consultas/vista (routes_consultas_utils)
+@router.get("/{consulta_id:int}", response_model=ConsultaOut)
 def get_consulta(
     consulta_id: int,
     db: Session = Depends(get_db),
@@ -76,7 +77,7 @@ def get_consulta(
     tenant = TenantContext(current_user)
     consulta = ConsultasService.get_consulta(db, consulta_id, tenant.user_id)
     if not consulta:
-        raise HTTPException(status_code=404, detail="Consulta not found")
+        raise HTTPException(status_code=404, detail="No encontramos la prestación. Actualizá la página y probá de nuevo.")
     return consulta
 
 
@@ -92,7 +93,7 @@ def update_consulta(
     try:
         updated = ConsultasService.update_consulta(db, consulta_id, consulta, tenant.user_id)
         if not updated:
-            raise HTTPException(status_code=404, detail="Consulta not found")
+            raise HTTPException(status_code=404, detail="No encontramos la prestación. Actualizá la página y probá de nuevo.")
         return updated
     except ValueError as e:
         raise HTTPException(status_code=422, detail=str(e))
@@ -107,4 +108,4 @@ def delete_consulta(
 ):
     tenant = TenantContext(current_user)
     if not ConsultasService.delete_consulta(db, consulta_id, tenant.user_id):
-        raise HTTPException(status_code=404, detail="Consulta not found")
+        raise HTTPException(status_code=404, detail="No encontramos la prestación. Actualizá la página y probá de nuevo.")

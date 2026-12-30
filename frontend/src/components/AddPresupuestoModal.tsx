@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from 'react-query';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Plus, Trash2, X } from 'lucide-react';
@@ -6,6 +6,8 @@ import toast from 'react-hot-toast';
 import { presupuestosService } from '@/services';
 import { useAuth } from '@/contexts/AuthContext';
 import { CategoriaPresupuestoItem, Presupuesto, PresupuestoItemCreate } from '@/types';
+import { formatMontoAR, formatPesos } from '@/utils/dinero';
+import { avisarError, InputMonto, leerMonto, useCierreSeguro } from './RegistrarPagoModal';
 
 interface AddPresupuestoModalProps {
   isOpen: boolean;
@@ -22,12 +24,17 @@ const CATEGORIAS: { value: CategoriaPresupuestoItem; label: string }[] = [
   { value: 'otro', label: 'Otros' },
 ];
 
-const emptyItem = (): PresupuestoItemCreate => ({
+// En el formulario el precio es el texto que se escribe ("10.000,50"); se convierte al guardar.
+type ItemForm = Omit<PresupuestoItemCreate, 'precio_unitario'> & { precio: string };
+
+const emptyItem = (): ItemForm => ({
   categoria: 'prestacion',
   descripcion: '',
   cantidad: 1,
-  precio_unitario: 0,
+  precio: '',
 });
+
+const subtotalItem = (item: ItemForm) => Number(item.cantidad || 0) * (leerMonto(item.precio) ?? 0);
 
 const AddPresupuestoModal: React.FC<AddPresupuestoModalProps> = ({
   isOpen,
@@ -43,8 +50,11 @@ const AddPresupuestoModal: React.FC<AddPresupuestoModalProps> = ({
   const [observaciones, setObservaciones] = useState('');
   const [nombreProfesional, setNombreProfesional] = useState('');
   const [matriculaProfesional, setMatriculaProfesional] = useState('');
-  const [items, setItems] = useState<PresupuestoItemCreate[]>([emptyItem()]);
+  const [items, setItems] = useState<ItemForm[]>([emptyItem()]);
   const [suggestQuery, setSuggestQuery] = useState('');
+  const [debouncedSuggest, setDebouncedSuggest] = useState('');
+  const [marcarFaltantes, setMarcarFaltantes] = useState(false);
+  const hayCambios = useRef(false);
 
   const { data: ultimosPresupuestos = [] } = useQuery(
     'presupuestos-recientes',
@@ -54,6 +64,9 @@ const AddPresupuestoModal: React.FC<AddPresupuestoModalProps> = ({
 
   useEffect(() => {
     if (!isOpen) return;
+    hayCambios.current = false;
+    setMarcarFaltantes(false);
+    setSuggestQuery('');
     if (editingPresupuesto) {
       setTitulo(editingPresupuesto.titulo);
       setDiasValidez(editingPresupuesto.dias_validez);
@@ -65,7 +78,7 @@ const AddPresupuestoModal: React.FC<AddPresupuestoModalProps> = ({
           categoria: (item.categoria as CategoriaPresupuestoItem) || 'otro',
           descripcion: item.descripcion,
           cantidad: Number(item.cantidad),
-          precio_unitario: Number(item.precio_unitario),
+          precio: formatMontoAR(Number(item.precio_unitario)),
         }))
       );
       return;
@@ -86,38 +99,52 @@ const AddPresupuestoModal: React.FC<AddPresupuestoModalProps> = ({
     setMatriculaProfesional((prev) => prev || ultimo.matricula_profesional || '');
   }, [isOpen, editingPresupuesto, ultimosPresupuestos, defaultNombre]);
 
+  // Esperar a que deje de escribir: sin esto se hacía un pedido por cada tecla.
+  useEffect(() => {
+    const timer = setTimeout(() => setDebouncedSuggest(suggestQuery.trim()), 300);
+    return () => clearTimeout(timer);
+  }, [suggestQuery]);
+
   const { data: sugerencias = [] } = useQuery(
-    ['presupuesto-sugerencias', suggestQuery],
-    () => presupuestosService.getSugerencias(suggestQuery || undefined),
-    { enabled: isOpen }
+    ['presupuesto-sugerencias', debouncedSuggest],
+    () => presupuestosService.getSugerencias(debouncedSuggest || undefined),
+    { enabled: isOpen, keepPreviousData: true }
   );
 
   const total = useMemo(
-    () => items.reduce((sum, item) => sum + Number(item.cantidad || 0) * Number(item.precio_unitario || 0), 0),
+    () => items.reduce((sum, item) => sum + subtotalItem(item), 0),
     [items]
   );
 
   const saveMutation = useMutation(
     async () => {
       const payload = {
-        paciente_id: pacienteId,
         titulo: titulo.trim(),
         dias_validez: diasValidez,
+        items: items.map((item) => ({
+          categoria: item.categoria,
+          descripcion: item.descripcion.trim(),
+          cantidad: Number(item.cantidad),
+          precio_unitario: leerMonto(item.precio) ?? 0,
+        })),
+      };
+      if (editingPresupuesto) {
+        // Al editar no va paciente_id (el backend lo rechaza) y los textos vacíos se mandan
+        // igual, para que borrar una observación o la matrícula quede guardado.
+        return presupuestosService.updatePresupuesto(editingPresupuesto.id, {
+          ...payload,
+          observaciones: observaciones.trim(),
+          nombre_profesional: nombreProfesional.trim(),
+          matricula_profesional: matriculaProfesional.trim(),
+        });
+      }
+      return presupuestosService.createPresupuesto({
+        ...payload,
+        paciente_id: pacienteId,
         observaciones: observaciones.trim() || undefined,
         nombre_profesional: nombreProfesional.trim() || undefined,
         matricula_profesional: matriculaProfesional.trim() || undefined,
-        items: items
-          .filter((item) => item.descripcion.trim())
-          .map((item) => ({
-            ...item,
-            cantidad: Number(item.cantidad),
-            precio_unitario: Number(item.precio_unitario),
-          })),
-      };
-      if (editingPresupuesto) {
-        return presupuestosService.updatePresupuesto(editingPresupuesto.id, payload);
-      }
-      return presupuestosService.createPresupuesto(payload);
+      });
     },
     {
       onSuccess: () => {
@@ -126,10 +153,13 @@ const AddPresupuestoModal: React.FC<AddPresupuestoModalProps> = ({
         queryClient.invalidateQueries('presupuestos-recientes');
         onClose();
       },
+      onError: (error: any) => avisarError(error, 'No pudimos guardar el presupuesto. Probá de nuevo.'),
     }
   );
 
-  const updateItem = (index: number, patch: Partial<PresupuestoItemCreate>) => {
+  const intentarCerrar = useCierreSeguro(isOpen, () => hayCambios.current, onClose, saveMutation.isLoading);
+
+  const updateItem = (index: number, patch: Partial<ItemForm>) => {
     setItems((prev) => prev.map((item, i) => (i === index ? { ...item, ...patch } : item)));
   };
 
@@ -138,7 +168,7 @@ const AddPresupuestoModal: React.FC<AddPresupuestoModalProps> = ({
     updateItem(index, {
       descripcion,
       categoria: (match?.categoria as CategoriaPresupuestoItem) || items[index].categoria,
-      precio_unitario: match?.precio_unitario ?? items[index].precio_unitario,
+      precio: match?.precio_unitario != null ? formatMontoAR(match.precio_unitario) : items[index].precio,
     });
   };
 
@@ -151,7 +181,7 @@ const AddPresupuestoModal: React.FC<AddPresupuestoModalProps> = ({
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
         className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 z-[70]"
-        onClick={onClose}
+        onClick={intentarCerrar}
       >
         <motion.div
           initial={{ scale: 0.95, opacity: 0, y: 16 }}
@@ -163,21 +193,44 @@ const AddPresupuestoModal: React.FC<AddPresupuestoModalProps> = ({
             <h3 className="text-xl font-bold text-gray-900">
               {editingPresupuesto ? 'Editar presupuesto' : 'Nuevo presupuesto'}
             </h3>
-            <button onClick={onClose} className="p-2 rounded-lg hover:bg-gray-100">
+            <button
+              type="button"
+              onClick={intentarCerrar}
+              className="p-2 rounded-lg hover:bg-gray-100"
+              aria-label="Cerrar"
+              title="Cerrar"
+            >
               <X className="h-5 w-5" />
             </button>
           </div>
 
           <form
             className="p-5 space-y-4"
+            onChange={() => {
+              hayCambios.current = true;
+            }}
             onSubmit={(e) => {
               e.preventDefault();
+              if (saveMutation.isLoading) return;
               if (!titulo.trim()) {
                 toast.error('Ingresá el nombre del tratamiento');
                 return;
               }
-              if (!items.some((item) => item.descripcion.trim())) {
+              if (!items.length) {
                 toast.error('Agregá al menos un ítem');
+                return;
+              }
+              if (items.some((item) => !item.descripcion.trim())) {
+                setMarcarFaltantes(true);
+                toast.error(
+                  items.length > 1
+                    ? 'Completá la descripción de cada ítem o quitá la fila que no uses'
+                    : 'Completá la descripción del ítem'
+                );
+                return;
+              }
+              if (items.some((item) => item.precio.trim() && leerMonto(item.precio) === null)) {
+                toast.error('Revisá los precios: hay un monto que no se entiende');
                 return;
               }
               saveMutation.mutate();
@@ -191,6 +244,7 @@ const AddPresupuestoModal: React.FC<AddPresupuestoModalProps> = ({
                   onChange={(e) => setTitulo(e.target.value)}
                   className="w-full px-3 py-2 border border-gray-300 rounded-xl focus:ring-2 focus:ring-teal-500"
                   placeholder="Ej. Corona sobre implante"
+                  maxLength={200}
                   required
                 />
               </div>
@@ -215,6 +269,7 @@ const AddPresupuestoModal: React.FC<AddPresupuestoModalProps> = ({
                   onChange={(e) => setNombreProfesional(e.target.value)}
                   className="w-full px-3 py-2 border border-gray-300 rounded-xl focus:ring-2 focus:ring-teal-500 bg-white"
                   placeholder="Dr. Juan Pérez"
+                  maxLength={200}
                 />
               </div>
               <div>
@@ -224,6 +279,7 @@ const AddPresupuestoModal: React.FC<AddPresupuestoModalProps> = ({
                   onChange={(e) => setMatriculaProfesional(e.target.value)}
                   className="w-full px-3 py-2 border border-gray-300 rounded-xl focus:ring-2 focus:ring-teal-500 bg-white"
                   placeholder="MN 12345 / MP 6789"
+                  maxLength={80}
                 />
               </div>
             </div>
@@ -240,7 +296,10 @@ const AddPresupuestoModal: React.FC<AddPresupuestoModalProps> = ({
                 </button>
               </div>
 
-              {items.map((item, index) => (
+              {items.map((item, index) => {
+                // Con precio cargado el aviso aparece enseguida; en una fila vacía, recién al guardar.
+                const faltaDescripcion = !item.descripcion.trim() && (marcarFaltantes || subtotalItem(item) > 0);
+                return (
                 <div key={index} className="grid grid-cols-12 gap-2 items-end bg-slate-50 p-3 rounded-xl">
                   <div className="col-span-12 sm:col-span-3">
                     <label className="text-xs text-gray-500">Categoría</label>
@@ -263,9 +322,15 @@ const AddPresupuestoModal: React.FC<AddPresupuestoModalProps> = ({
                         setSuggestQuery(e.target.value);
                         applySuggestion(index, e.target.value);
                       }}
-                      className="w-full px-2 py-2 border border-gray-300 rounded-lg text-sm"
+                      className={`w-full px-2 py-2 border rounded-lg text-sm ${
+                        faltaDescripcion ? 'border-red-400 bg-red-50' : 'border-gray-300'
+                      }`}
                       placeholder="Resina, laboratorio, honorarios..."
+                      maxLength={250}
+                      aria-label={`Descripción del ítem ${index + 1}`}
+                      aria-invalid={faltaDescripcion}
                     />
+                    {faltaDescripcion && <p className="text-xs text-red-600 mt-1">Falta la descripción</p>}
                   </div>
                   <div className="col-span-4 sm:col-span-1">
                     <label className="text-xs text-gray-500">Cant.</label>
@@ -280,27 +345,35 @@ const AddPresupuestoModal: React.FC<AddPresupuestoModalProps> = ({
                   </div>
                   <div className="col-span-5 sm:col-span-2">
                     <label className="text-xs text-gray-500">P. unitario</label>
-                    <input
-                      type="number"
-                      min={0}
-                      step="0.01"
-                      value={item.precio_unitario}
-                      onChange={(e) => updateItem(index, { precio_unitario: Number(e.target.value) })}
+                    <InputMonto
+                      value={item.precio}
+                      onValueChange={(precio) => updateItem(index, { precio })}
+                      placeholder="0"
+                      aria-label={`Precio unitario del ítem ${index + 1}`}
                       className="w-full px-2 py-2 border border-gray-300 rounded-lg text-sm"
                     />
                   </div>
                   <div className="col-span-3 sm:col-span-2 flex items-center justify-between gap-2">
                     <span className="text-sm font-semibold text-gray-800">
-                      ${(Number(item.cantidad || 0) * Number(item.precio_unitario || 0)).toLocaleString('es-AR')}
+                      {formatPesos(subtotalItem(item))}
                     </span>
                     {items.length > 1 && (
-                      <button type="button" onClick={() => setItems((prev) => prev.filter((_, i) => i !== index))}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          hayCambios.current = true;
+                          setItems((prev) => prev.filter((_, i) => i !== index));
+                        }}
+                        aria-label={`Quitar ítem ${index + 1}`}
+                        title="Quitar ítem"
+                      >
                         <Trash2 className="h-4 w-4 text-red-500" />
                       </button>
                     )}
                   </div>
                 </div>
-              ))}
+                );
+              })}
               <datalist id="presupuesto-sugerencias">
                 {sugerencias.map((s) => (
                   <option key={`${s.origen}-${s.descripcion}`} value={s.descripcion} />
@@ -323,7 +396,7 @@ const AddPresupuestoModal: React.FC<AddPresupuestoModalProps> = ({
                 Total: ${total.toLocaleString('es-AR', { minimumFractionDigits: 2 })}
               </p>
               <div className="flex gap-2">
-                <button type="button" onClick={onClose} className="px-4 py-2 rounded-xl bg-gray-100 text-gray-700">
+                <button type="button" onClick={intentarCerrar} className="px-4 py-2 rounded-xl bg-gray-100 text-gray-700">
                   Cancelar
                 </button>
                 <button

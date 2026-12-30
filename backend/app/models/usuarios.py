@@ -51,6 +51,11 @@ class Usuario(Base):
     onboarding_completado: Mapped[bool] = mapped_column(Boolean, default=False)
     email_verificado: Mapped[bool] = mapped_column(Boolean, default=False)
     
+    # Reset de contraseña
+    reset_password_token: Mapped[Optional[str]] = mapped_column(String(6))
+    reset_password_expires: Mapped[Optional[datetime]] = mapped_column(DateTime)
+    reset_password_attempts: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    
     # Role-Based Access Control
     role_id: Mapped[Optional[int]] = mapped_column(Integer, ForeignKey("roles.id", ondelete="SET NULL"))
 

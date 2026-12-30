@@ -5,6 +5,24 @@ from typing import Optional
 
 from pydantic import BaseModel, EmailStr, Field, validator
 
+from app.core.security import BCRYPT_MAX_BYTES
+
+
+def validar_password_segura(v: str) -> str:
+    """Reglas comunes a registro, cambio y reset de contraseña"""
+    if len(v) < 8:
+        raise ValueError('Tiene que tener al menos 8 caracteres')
+    # bcrypt cuenta bytes, no caracteres: las letras con tilde y los emojis ocupan más de uno
+    if len(v.encode('utf-8')) > BCRYPT_MAX_BYTES:
+        raise ValueError('Es demasiado larga: usá hasta 72 caracteres (las tildes y los emojis cuentan más)')
+    if not any(c.isupper() for c in v):
+        raise ValueError('Tiene que tener al menos una mayúscula')
+    if not any(c.islower() for c in v):
+        raise ValueError('Tiene que tener al menos una minúscula')
+    if not any(c.isdigit() for c in v):
+        raise ValueError('Tiene que tener al menos un número')
+    return v
+
 
 # ============================================================================
 # USER REGISTRATION
@@ -24,21 +42,13 @@ class UserRegister(BaseModel):
     @validator('password')
     def validate_password(cls, v):
         """Validar que la contraseña sea segura"""
-        if len(v) < 8:
-            raise ValueError('Password must be at least 8 characters')
-        if not any(c.isupper() for c in v):
-            raise ValueError('Password must contain at least one uppercase letter')
-        if not any(c.islower() for c in v):
-            raise ValueError('Password must contain at least one lowercase letter')
-        if not any(c.isdigit() for c in v):
-            raise ValueError('Password must contain at least one number')
-        return v
+        return validar_password_segura(v)
     
     @validator('especialidad')
     def validate_especialidad(cls, v):
         allowed = ['odontologia', 'dermatologia', 'kinesiologia']
         if v not in allowed:
-            raise ValueError(f'Especialidad must be one of: {", ".join(allowed)}')
+            raise ValueError(f'Elegí una especialidad de la lista: {", ".join(allowed)}')
         return v
 
 
@@ -83,7 +93,7 @@ class UserUpdate(BaseModel):
         if v is not None:
             allowed = ['odontologia', 'dermatologia', 'kinesiologia']
             if v not in allowed:
-                raise ValueError(f'Especialidad must be one of: {", ".join(allowed)}')
+                raise ValueError(f'Elegí una especialidad de la lista: {", ".join(allowed)}')
         return v
 
 
@@ -138,15 +148,7 @@ class ChangePassword(BaseModel):
     
     @validator('new_password')
     def validate_new_password(cls, v):
-        if len(v) < 8:
-            raise ValueError('Password must be at least 8 characters')
-        if not any(c.isupper() for c in v):
-            raise ValueError('Password must contain at least one uppercase letter')
-        if not any(c.islower() for c in v):
-            raise ValueError('Password must contain at least one lowercase letter')
-        if not any(c.isdigit() for c in v):
-            raise ValueError('Password must contain at least one number')
-        return v
+        return validar_password_segura(v)
 # ============================================================================
 # PASSWORD RESET
 # ============================================================================
@@ -164,15 +166,7 @@ class ResetPasswordRequest(BaseModel):
     
     @validator('new_password')
     def validate_new_password(cls, v):
-        if len(v) < 8:
-            raise ValueError('Password must be at least 8 characters')
-        if not any(c.isupper() for c in v):
-            raise ValueError('Password must contain at least one uppercase letter')
-        if not any(c.islower() for c in v):
-            raise ValueError('Password must contain at least one lowercase letter')
-        if not any(c.isdigit() for c in v):
-            raise ValueError('Password must contain at least one number')
-        return v
+        return validar_password_segura(v)
 
 
 class AdminResetPasswordRequest(BaseModel):
@@ -181,15 +175,7 @@ class AdminResetPasswordRequest(BaseModel):
     
     @validator('new_password')
     def validate_new_password(cls, v):
-        if len(v) < 8:
-            raise ValueError('Password must be at least 8 characters')
-        if not any(c.isupper() for c in v):
-            raise ValueError('Password must contain at least one uppercase letter')
-        if not any(c.islower() for c in v):
-            raise ValueError('Password must contain at least one lowercase letter')
-        if not any(c.isdigit() for c in v):
-            raise ValueError('Password must contain at least one number')
-        return v
+        return validar_password_segura(v)
 
 
 # ============================================================================
@@ -205,7 +191,7 @@ class AssignPlanRequest(BaseModel):
     def validate_plan(cls, v):
         allowed = ['trial', 'premium', 'enterprise']
         if v not in allowed:
-            raise ValueError(f'Plan must be one of: {", ".join(allowed)}')
+            raise ValueError(f'El plan tiene que ser uno de: {", ".join(allowed)}')
         return v
     
     @validator('dias_duracion')

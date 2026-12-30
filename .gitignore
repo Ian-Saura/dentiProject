@@ -5,10 +5,18 @@
 *.env
 !.env.example
 backend/.env
+backend/env.docker
 frontend/.env
+deploy/deploy.env
 
 # Passwords and secrets
 *password*
+# Código de la app que tiene "password" en el nombre: no son secretos y tienen que versionarse
+!backend/app/services/password_reset.py
+!backend/migrations/add_password_reset_fields.sql
+!frontend/src/components/auth/PasswordField.tsx
+!frontend/src/pages/ForgotPasswordPage.tsx
+!frontend/src/pages/ResetPasswordPage.tsx
 *secret*
 *credentials*
 
@@ -85,11 +93,16 @@ docker-compose.override.yml
 # Uploads
 uploads/
 *.csv
-!nuevas_consultas.csv
+# Pueden tener datos de pacientes
+/ingresos.csv
+/nuevas_consultas.csv
 
 # OS
 Thumbs.db
 .DS_Store
+
+# Archivos comprimidos de deploy
+/*.tar.gz
 
 # Temporary files
 *.tmp

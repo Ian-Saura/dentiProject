@@ -4,7 +4,6 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useAppMode } from '@/contexts/AppModeContext';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
-  Calendar,
   Users,
   FileText,
   Menu,
@@ -36,12 +35,12 @@ const OperationalLayout: React.FC<LayoutProps> = ({ children }) => {
     { name: 'Pacientes', href: '/operational/pacientes', icon: Users, color: 'from-purple-500 to-pink-500' },
     { name: 'Prestaciones', href: '/operational/prestaciones', icon: FileText, color: 'from-green-500 to-emerald-500' },
     { name: 'Mi Suscripción', href: '/subscription', icon: CreditCard, color: 'from-indigo-500 to-purple-500' },
-    { name: 'Ayuda / FAQs', href: '/faqs', icon: HelpCircle, color: 'from-orange-500 to-amber-500' },
+    { name: 'Ayuda', href: '/faqs', icon: HelpCircle, color: 'from-orange-500 to-amber-500' },
   ];
 
   const switchToAnalytical = () => {
     setMode('analytical');
-    navigate('/');
+    navigate('/analytical/dashboard');
   };
 
 
@@ -82,7 +81,7 @@ const OperationalLayout: React.FC<LayoutProps> = ({ children }) => {
                   </div>
                   <span className="text-xl font-bold text-white">Operativo</span>
                 </Link>
-                <button onClick={() => setSidebarOpen(false)} className="text-white/70 hover:text-white transition-colors">
+                <button type="button" onClick={() => setSidebarOpen(false)} aria-label="Cerrar menú" title="Cerrar menú" className="text-white/70 hover:text-white transition-colors">
                   <X className="h-6 w-6" />
                 </button>
               </div>
@@ -118,7 +117,10 @@ const OperationalLayout: React.FC<LayoutProps> = ({ children }) => {
                   className="flex items-center space-x-3 px-4 py-3 rounded-xl text-sm font-medium bg-white/20 text-white hover:bg-white/30 w-full transition-all"
                 >
                   <BarChart3 className="h-5 w-5" />
-                  <span>Modo Analítico</span>
+                  <span className="text-left">
+                    <span className="block">Modo Analítico</span>
+                    <span className="block text-xs font-normal opacity-80">Panel, reportes y costos</span>
+                  </span>
                   <ChevronRight className="h-4 w-4 ml-auto" />
                 </motion.button>
                 
@@ -156,7 +158,7 @@ const OperationalLayout: React.FC<LayoutProps> = ({ children }) => {
       </AnimatePresence>
 
       {/* Desktop sidebar */}
-      <div className="hidden lg:fixed lg:inset-y-0 lg:flex lg:w-72 lg:flex-col">
+      <div className="hidden lg:fixed lg:bottom-0 lg:top-[var(--alto-aviso,0px)] lg:flex lg:w-72 lg:flex-col">
         <div className="flex flex-col flex-grow bg-gradient-to-br from-blue-600 via-cyan-600 to-teal-600 shadow-2xl">
           <div className="flex h-16 items-center px-6 border-b border-white/10">
             <Link 
@@ -224,7 +226,10 @@ const OperationalLayout: React.FC<LayoutProps> = ({ children }) => {
               className="flex items-center space-x-3 px-4 py-3 rounded-xl text-sm font-medium bg-white/20 text-white hover:bg-white/30 w-full transition-all backdrop-blur-sm"
             >
               <BarChart3 className="h-5 w-5" />
-              <span>Modo Analítico</span>
+              <span className="text-left">
+                <span className="block">Modo Analítico</span>
+                <span className="block text-xs font-normal opacity-80">Panel, reportes y costos</span>
+              </span>
               <ChevronRight className="h-4 w-4 ml-auto" />
             </motion.button>
             
@@ -255,11 +260,13 @@ const OperationalLayout: React.FC<LayoutProps> = ({ children }) => {
       {/* Main content */}
       <div className="lg:pl-72">
         {/* Top bar - Super simple for operational mode */}
-        <div className="sticky top-0 z-30 flex h-16 items-center gap-x-4 border-b border-white/50 bg-white/80 backdrop-blur-xl px-4 shadow-sm sm:px-6 lg:px-8">
+        <div className="sticky top-[var(--alto-aviso,0px)] z-30 flex h-16 items-center gap-x-4 border-b border-white/50 bg-white/80 backdrop-blur-xl px-4 shadow-sm sm:px-6 lg:px-8">
           <button
             type="button"
             className="-m-2.5 p-2.5 text-gray-700 lg:hidden hover:bg-gray-100 rounded-lg transition-colors"
             onClick={() => setSidebarOpen(true)}
+            aria-label="Abrir menú"
+            title="Abrir menú"
           >
             <Menu className="h-6 w-6" />
           </button>
@@ -288,7 +295,7 @@ const OperationalLayout: React.FC<LayoutProps> = ({ children }) => {
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.3 }}
-          className="py-6"
+          className="pb-24 pt-6"
         >
           <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
             {children}

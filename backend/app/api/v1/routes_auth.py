@@ -7,9 +7,8 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Response
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.orm import Session
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy import or_
 
-from app.core.security import create_access_token, verify_password
+from app.core.security import create_access_token, login_limiter, verify_password
 from app.db.session import get_db
 from app.deps.auth import get_current_user
 from app.models import Usuario
@@ -25,7 +24,7 @@ from app.schemas.auth import (
     ForgotPasswordRequest,
     ResetPasswordRequest,
 )
-from app.services.user_service import UserService
+from app.services.user_service import GoogleEmailSinVerificar, UserService
 from app.services.google_auth import GoogleAuthService
 from app.services.auditoria import AuditoriaService
 from app.services.password_reset import PasswordResetService
@@ -35,21 +34,44 @@ from loguru import logger
 router = APIRouter(prefix="/auth", tags=["auth"])
 
 
+def _client_ip(request: Request) -> str:
+    """
+    IP del cliente detrás de nginx. X-Real-IP la pone nginx; en X-Forwarded-For solo es
+    confiable el último valor, porque los anteriores los puede inventar el cliente.
+    """
+    real_ip = request.headers.get("X-Real-IP", "").strip()
+    if real_ip:
+        return real_ip
+    forwarded = request.headers.get("X-Forwarded-For", "").split(",")[-1].strip()
+    if forwarded:
+        return forwarded
+    return request.client.host if request.client else "unknown"
+
+
+def _login_key(request: Request, identifier: str) -> str:
+    return f"{_client_ip(request)}|{identifier.strip().lower()[:150]}"
+
+
 # ============================================================================
 # LOCAL AUTH (Username/Password)
 # ============================================================================
 
 @router.post("/login", response_model=LoginResponse)
-async def login(
+def login(
     request: Request,
     db: Session = Depends(get_db),
     form_data: OAuth2PasswordRequestForm = Depends(),
 ):
     """Login con username/email y password"""
+    login_key = _login_key(request, form_data.username)
+    if not login_limiter.registrar_intento(login_key):
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Demasiados intentos fallidos. Esperá 15 minutos y probá de nuevo.",
+        )
+    
     # Allow login with either username or email
-    user = db.query(Usuario).filter(
-        or_(Usuario.username == form_data.username, Usuario.email == form_data.username)
-    ).first()
+    user = UserService.get_by_login(db, form_data.username)
     
     if not user or not user.password_hash:
         # Log failed login
@@ -87,6 +109,8 @@ async def login(
             headers={"WWW-Authenticate": "Bearer"},
         )
 
+    login_limiter.limpiar(login_key)
+
     # Actualizar último acceso
     UserService.update_ultimo_acceso(db, user.id)
     
@@ -103,20 +127,16 @@ async def login(
 
     access_token = create_access_token(subject=user.username)
     
-    # Create user response with role_name
-    user_dict = UserResponse.model_validate(user).model_dump()
-    user_dict['role_name'] = user.role.name.value if user.role else None
-    
     return LoginResponse(
         access_token=access_token,
         token_type="bearer",
-        user=UserResponse(**user_dict),
+        user=UserService.to_response(user),
         requires_onboarding=not user.onboarding_completado
     )
 
 
 @router.post("/register", response_model=LoginResponse, status_code=status.HTTP_201_CREATED)
-async def register(
+def register(
     request: Request,
     user_data: UserRegister,
     background_tasks: BackgroundTasks,
@@ -165,14 +185,10 @@ async def register(
         # Crear token
         access_token = create_access_token(subject=user.username)
         
-        # Create user response with role_name
-        user_dict = UserResponse.model_validate(user).model_dump()
-        user_dict['role_name'] = user.role.name.value if user.role else None
-        
         return LoginResponse(
             access_token=access_token,
             token_type="bearer",
-            user=UserResponse(**user_dict),
+            user=UserService.to_response(user),
             requires_onboarding=True  # Siempre true para nuevos usuarios
         )
         
@@ -189,14 +205,14 @@ async def register(
 # ============================================================================
 
 @router.get("/google")
-async def google_login():
+def google_login():
     """Iniciar flujo de Google OAuth"""
     authorization_url = GoogleAuthService.get_authorization_url()
     return {"authorization_url": authorization_url}
 
 
 @router.post("/google/token", response_model=LoginResponse)
-async def google_auth(
+def google_auth(
     request: Request,
     auth_request: GoogleAuthRequest,
     background_tasks: BackgroundTasks,
@@ -208,19 +224,25 @@ async def google_auth(
     if not token:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Token is required"
+            detail="No recibimos los datos de Google. Probá de nuevo."
         )
     
-    google_info = await GoogleAuthService.verify_token(token)
+    google_info = GoogleAuthService.verify_token(token)
     
     if not google_info:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid Google token"
+            detail="No pudimos validar tu cuenta de Google. Probá de nuevo."
         )
     
     # Crear o actualizar usuario
-    user, is_new = UserService.create_or_update_from_google(db, google_info)
+    try:
+        user, is_new = UserService.create_or_update_from_google(db, google_info)
+    except GoogleEmailSinVerificar:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Ya hay una cuenta con ese email y Google no confirmó que sea tuyo. Ingresá con tu contraseña."
+        )
     
     # Log acción
     accion = "registro" if is_new else "login"
@@ -248,14 +270,10 @@ async def google_auth(
     # Crear token
     access_token = create_access_token(subject=user.username)
     
-    # Create user response with role_name
-    user_dict = UserResponse.model_validate(user).model_dump()
-    user_dict['role_name'] = user.role.name.value if user.role else None
-    
     return LoginResponse(
         access_token=access_token,
         token_type="bearer",
-        user=UserResponse(**user_dict),
+        user=UserService.to_response(user),
         requires_onboarding=not user.onboarding_completado
     )
 
@@ -265,17 +283,15 @@ async def google_auth(
 # ============================================================================
 
 @router.get("/me", response_model=UserResponse)
-async def get_current_user_info(
+def get_current_user_info(
     current_user: Usuario = Depends(get_current_user),
 ):
     """Obtener información del usuario actual"""
-    user_dict = UserResponse.model_validate(current_user).model_dump()
-    user_dict['role_name'] = current_user.role.name.value if current_user.role else None
-    return UserResponse(**user_dict)
+    return UserService.to_response(current_user)
 
 
 @router.patch("/me", response_model=UserResponse)
-async def update_profile(
+def update_profile(
     user_data: UserUpdate,
     current_user: Usuario = Depends(get_current_user),
     db: Session = Depends(get_db),
@@ -294,18 +310,22 @@ async def update_profile(
         exitoso=True
     )
     
-    user_dict = UserResponse.model_validate(user).model_dump()
-    user_dict['role_name'] = user.role.name.value if user.role else None
-    return UserResponse(**user_dict)
+    return UserService.to_response(user)
 
 
 @router.post("/me/change-password")
-async def change_password(
+def change_password(
     password_data: ChangePassword,
     current_user: Usuario = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     """Cambiar contraseña del usuario"""
+    if not current_user.password_hash:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Tu cuenta entra con Google y todavía no tiene contraseña. Para crear una, usá \"¿La olvidaste?\" en la pantalla de ingreso."
+        )
+    
     success = UserService.change_password(
         db,
         current_user.id,
@@ -316,7 +336,7 @@ async def change_password(
     if not success:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Current password is incorrect"
+            detail="La contraseña actual no es correcta."
         )
     
     # Log cambio de contraseña
@@ -338,7 +358,7 @@ async def change_password(
 # ============================================================================
 
 @router.post("/forgot-password")
-async def forgot_password(
+def forgot_password(
     request_data: ForgotPasswordRequest,
     background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
@@ -354,7 +374,7 @@ async def forgot_password(
         background_tasks.add_task(
             correos.enviar_codigo_reset,
             nombre=user.nombre if user else "",
-            email=request_data.email,
+            email=user.email if user else request_data.email,
             codigo=reset_code,
         )
         logger.info("Password reset code generated")
@@ -365,7 +385,8 @@ async def forgot_password(
 
 
 @router.post("/reset-password")
-async def reset_password(
+def reset_password(
+    request: Request,
     reset_data: ResetPasswordRequest,
     db: Session = Depends(get_db),
 ):
@@ -384,11 +405,13 @@ async def reset_password(
         )
     
     # Log reset de contraseña
-    from sqlalchemy import select
-    stmt = select(Usuario).where(Usuario.email == reset_data.email)
-    user = db.execute(stmt).scalar_one_or_none()
+    user = UserService.get_by_email(db, reset_data.email)
     
     if user:
+        # Si se había bloqueado por intentos fallidos, ya puede entrar con la contraseña nueva
+        for identifier in (user.email, user.username):
+            login_limiter.limpiar(_login_key(request, identifier))
+        
         AuditoriaService.log_action(
             db=db,
             usuario_id=user.id,
@@ -407,7 +430,7 @@ async def reset_password(
 # ============================================================================
 
 @router.post("/onboarding/complete", response_model=UserResponse)
-async def complete_onboarding(
+def complete_onboarding(
     onboarding_data: OnboardingComplete,
     current_user: Usuario = Depends(get_current_user),
     db: Session = Depends(get_db),
@@ -432,9 +455,7 @@ async def complete_onboarding(
         exitoso=True
     )
     
-    user_dict = UserResponse.model_validate(user).model_dump()
-    user_dict['role_name'] = user.role.name.value if user.role else None
-    return UserResponse(**user_dict)
+    return UserService.to_response(user)
 @router.get("/me/plan-status")
 def get_my_plan_status(
     current_user: Usuario = Depends(get_current_user)

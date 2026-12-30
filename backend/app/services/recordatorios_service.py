@@ -3,11 +3,12 @@ Recordatorios Service
 Manages appointment reminders via WhatsApp, SMS, and Email
 """
 from typing import List, Dict, Optional
-from datetime import datetime, date, timedelta
+from datetime import datetime, timedelta
 from sqlalchemy.orm import Session
 from sqlalchemy import and_
 from loguru import logger
 
+from app.core.tiempo import ahora_argentina, hoy_argentina
 from app.models.turnos import Turno, EstadoTurno
 from app.models.pacientes import Paciente
 from app.services.mensajes_paciente import nombre_profesional
@@ -16,6 +17,48 @@ from app.services.twilio_service import twilio_service
 
 class RecordatoriosService:
     """Service for managing appointment reminders"""
+
+    @staticmethod
+    def _omitido(motivo: str) -> Dict:
+        """Resultado de un mensaje que no correspondía enviar: ni enviado ni fallido."""
+        return {"success": False, "skipped": True, "message": motivo, "error": motivo}
+
+    @staticmethod
+    def datos_aviso_turno(turno: Turno) -> Optional[Dict]:
+        """
+        Datos sueltos para avisar al paciente, o None si no hay teléfono.
+        No dependen de la sesión de base: se pueden usar después de responder el pedido.
+        """
+        paciente = turno.paciente_propio
+        telefono = turno.telefono_paciente or (paciente.telefono if paciente else None)
+        if not telefono or telefono.strip() == "":
+            return None
+        return {
+            "to_phone": telefono,
+            "patient_name": turno.nombre_paciente or (paciente.nombre if paciente else "paciente"),
+            "appointment_date": datetime.combine(turno.fecha, turno.hora_inicio),
+            "doctor_name": nombre_profesional(turno.usuario),
+        }
+
+    @staticmethod
+    def avisar_confirmacion(turno_id: int, datos: Dict) -> None:
+        """Avisa que se agendó el turno. Corre después de responder: los errores solo se registran."""
+        try:
+            result = twilio_service.send_appointment_confirmation(**datos, use_whatsapp=True)
+            if not result.get("success"):
+                logger.warning(f"Turno {turno_id}: no se envió la confirmación: {result.get('error')}")
+        except Exception as e:
+            logger.exception(f"Turno {turno_id}: error al enviar la confirmación: {e}")
+
+    @staticmethod
+    def avisar_cancelacion(turno_id: int, datos: Dict, motivo: Optional[str] = None) -> None:
+        """Avisa que se canceló el turno. Corre después de responder: los errores solo se registran."""
+        try:
+            result = twilio_service.send_appointment_cancellation(**datos, motivo=motivo, use_whatsapp=True)
+            if not result.get("success"):
+                logger.warning(f"Turno {turno_id}: no se envió el aviso de cancelación: {result.get('error')}")
+        except Exception as e:
+            logger.exception(f"Turno {turno_id}: error al enviar el aviso de cancelación: {e}")
     
     @staticmethod
     def get_turnos_para_recordar(
@@ -34,10 +77,8 @@ class RecordatoriosService:
         Returns:
             List of appointments that need reminders
         """
-        from datetime import datetime
-        
         # Calculate target date
-        target_date = date.today() + timedelta(days=dias_anticipacion)
+        target_date = hoy_argentina() + timedelta(days=dias_anticipacion)
         
         # Query turnos that:
         # 1. Are for the specified doctor
@@ -81,41 +122,33 @@ class RecordatoriosService:
             Dict with success status and details
         """
         # Verificar que el turno esté en el futuro (al menos 2 horas)
-        from datetime import datetime
-        now = datetime.now()
+        now = ahora_argentina()
         turno_datetime = datetime.combine(turno.fecha, turno.hora_inicio)
         
         horas_hasta_turno = (turno_datetime - now).total_seconds() / 3600
         
         if horas_hasta_turno < 2:
             logger.info(f"Turno {turno.id}: Muy próximo o ya pasó, no se envía recordatorio")
-            return {
-                "success": True,
-                "skipped": True,
-                "message": "Turno muy próximo o ya pasó"
-            }
+            return RecordatoriosService._omitido("El turno ya pasó o empieza en menos de 2 horas")
         
         # Get patient phone
         telefono = None
         nombre_paciente = ""
         
-        if turno.paciente_id and turno.paciente:
+        paciente = turno.paciente_propio
+        if paciente and (paciente.telefono or "").strip():
             # Patient is registered
-            telefono = turno.paciente.telefono
-            nombre_paciente = turno.paciente.nombre
+            telefono = paciente.telefono
+            nombre_paciente = paciente.nombre
         else:
-            # Public booking (no registered patient)
+            # Sin paciente registrado, o la ficha no tiene teléfono: se usa el que quedó en el turno
             telefono = turno.telefono_paciente
             nombre_paciente = turno.nombre_paciente or "paciente"
         
         # Si no hay teléfono, no enviar mensaje (no es error, simplemente skip)
         if not telefono or telefono.strip() == "":
             logger.info(f"Turno {turno.id}: Sin teléfono, no se envía recordatorio")
-            return {
-                "success": True,
-                "skipped": True,
-                "message": "Sin teléfono registrado"
-            }
+            return RecordatoriosService._omitido("El paciente no tiene teléfono cargado")
         
         # Get doctor name
         if not doctor_name:
@@ -209,11 +242,13 @@ class RecordatoriosService:
                 "total": 0,
                 "enviados": 0,
                 "fallidos": 0,
+                "omitidos": 0,
                 "message": "No hay turnos para enviar recordatorios"
             }
         
         enviados = 0
         fallidos = 0
+        omitidos = 0
         errores = []
         
         for turno in turnos:
@@ -223,23 +258,26 @@ class RecordatoriosService:
                 metodo=metodo
             )
             
-            if result.get("success"):
+            if result.get("skipped"):
+                omitidos += 1
+            elif result.get("success"):
                 enviados += 1
             else:
                 fallidos += 1
                 errores.append({
                     "turno_id": turno.id,
-                    "paciente": turno.nombre_paciente or (turno.paciente.nombre if turno.paciente else ""),
+                    "paciente": turno.nombre_paciente or (turno.paciente_propio.nombre if turno.paciente_propio else ""),
                     "error": result.get("error", "Unknown error")
                 })
         
-        logger.info(f"Recordatorios automáticos: {enviados} enviados, {fallidos} fallidos")
+        logger.info(f"Recordatorios automáticos: {enviados} enviados, {fallidos} fallidos, {omitidos} omitidos")
         
         return {
             "success": True,
             "total": len(turnos),
             "enviados": enviados,
             "fallidos": fallidos,
+            "omitidos": omitidos,
             "errores": errores if errores else None
         }
     
@@ -261,35 +299,16 @@ class RecordatoriosService:
         Returns:
             Dict with success status
         """
-        # Get patient phone and name
-        telefono = turno.telefono_paciente or (turno.paciente.telefono if turno.paciente else None)
-        nombre_paciente = turno.nombre_paciente or (turno.paciente.nombre if turno.paciente else "paciente")
-        
         # Si no hay teléfono, no enviar (no es error)
-        if not telefono or telefono.strip() == "":
+        datos = RecordatoriosService.datos_aviso_turno(turno)
+        if not datos:
             logger.info(f"Turno {turno.id}: Sin teléfono, no se envía confirmación")
-            return {
-                "success": True,
-                "skipped": True,
-                "message": "Sin teléfono registrado"
-            }
-        
-        # Get doctor name
-        doctor_name = nombre_profesional(turno.usuario)
-        
-        # Combine date and time
-        appointment_datetime = datetime.combine(
-            turno.fecha,
-            turno.hora_inicio
-        )
+            return RecordatoriosService._omitido("El paciente no tiene teléfono cargado")
         
         # Send confirmation
         use_whatsapp = metodo == "whatsapp"
         result = twilio_service.send_appointment_confirmation(
-            to_phone=telefono,
-            patient_name=nombre_paciente,
-            appointment_date=appointment_datetime,
-            doctor_name=doctor_name,
+            **datos,
             use_whatsapp=use_whatsapp
         )
         
@@ -316,36 +335,19 @@ class RecordatoriosService:
         Returns:
             Dict with success status
         """
-        # Get patient phone and name
-        telefono = turno.telefono_paciente or (turno.paciente.telefono if turno.paciente else None)
-        nombre_paciente = turno.nombre_paciente or (turno.paciente.nombre if turno.paciente else "paciente")
-        
         # Si no hay teléfono, no enviar (no es error)
-        if not telefono or telefono.strip() == "":
+        datos = RecordatoriosService.datos_aviso_turno(turno)
+        if not datos:
             logger.info(f"Turno {turno.id}: Sin teléfono, no se envía notificación de cancelación")
-            return {
-                "success": True,
-                "skipped": True,
-                "message": "Sin teléfono registrado"
-            }
+            return RecordatoriosService._omitido("El paciente no tiene teléfono cargado")
         
-        # Get doctor name
-        if not doctor_name:
-            doctor_name = nombre_profesional(turno.usuario)
-        
-        # Combine date and time
-        appointment_datetime = datetime.combine(
-            turno.fecha,
-            turno.hora_inicio
-        )
+        if doctor_name:
+            datos["doctor_name"] = doctor_name
         
         # Send cancellation notification
         use_whatsapp = metodo in ["whatsapp", "auto"]
         result = twilio_service.send_appointment_cancellation(
-            to_phone=telefono,
-            patient_name=nombre_paciente,
-            appointment_date=appointment_datetime,
-            doctor_name=doctor_name,
+            **datos,
             motivo=motivo,
             use_whatsapp=use_whatsapp
         )

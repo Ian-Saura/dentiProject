@@ -108,6 +108,7 @@ const ClinicalNotesModal: React.FC<ClinicalNotesModalProps> = ({
                 whileHover={{ scale: 1.1, rotate: 90 }}
                 whileTap={{ scale: 0.9 }}
                 onClick={onClose}
+                aria-label="Cerrar"
                 className="bg-white/20 hover:bg-white/30 backdrop-blur-sm p-2 rounded-xl transition-colors"
               >
                 <X className="h-6 w-6" />
@@ -137,7 +138,7 @@ const ClinicalNotesModal: React.FC<ClinicalNotesModalProps> = ({
               onChange={(e) => setFormData({ ...formData, diagnosis: e.target.value })}
               rows={3}
               className="w-full px-4 py-3 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all hover:border-gray-300 text-gray-800 placeholder-gray-400"
-              placeholder="Describe el diagnóstico clínico del paciente..."
+              placeholder="Describí el diagnóstico clínico del paciente..."
               required
             />
           </motion.div>
@@ -160,7 +161,7 @@ const ClinicalNotesModal: React.FC<ClinicalNotesModalProps> = ({
               onChange={(e) => setFormData({ ...formData, treatment_plan: e.target.value })}
               rows={4}
               className="w-full px-4 py-3 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all hover:border-gray-300 text-gray-800 placeholder-gray-400"
-              placeholder="Detalla el plan de tratamiento propuesto..."
+              placeholder="Detallá el plan de tratamiento propuesto..."
               required
             />
           </motion.div>

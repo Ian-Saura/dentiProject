@@ -1,16 +1,8 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion } from 'framer-motion';
 import { TratamientoPrevio } from '@/types';
-
-interface Treatment {
-  id: number;
-  fecha_consulta: string;
-  prestacion_usuario?: {
-    nombre_personalizado?: string;
-  };
-  monto_ars: number;
-}
+import { parseFechaLocal } from '@/utils/fechas';
 
 interface OdontogramaProps {
   highlightedTeeth?: number[];
@@ -47,7 +39,7 @@ const Odontograma: React.FC<OdontogramaProps> = ({
   const getToothPreexisting = (toothNumber: number) =>
     preexistingTreatments.filter(t => t.diente === toothNumber);
 
-  const handleToothHover = (toothNumber: number, event: React.MouseEvent<HTMLDivElement>) => {
+  const handleToothHover = (toothNumber: number, event: React.SyntheticEvent<HTMLDivElement>) => {
     const rect = event.currentTarget.getBoundingClientRect();
     setTooltipPosition({
       x: rect.left + rect.width / 2,
@@ -64,7 +56,21 @@ const Odontograma: React.FC<OdontogramaProps> = ({
   const teethTop = [18, 17, 16, 15, 14, 13, 12, 11, 21, 22, 23, 24, 25, 26, 27, 28];
   const teethBottom = [48, 47, 46, 45, 44, 43, 42, 41, 31, 32, 33, 34, 35, 36, 37, 38];
 
-  const renderTooth = (number: number, isTopRow: boolean = false) => {
+  // Lo mismo que muestra el tooltip, para lectores de pantalla.
+  const getToothLabel = (toothNumber: number) => {
+    const partes = [`Diente ${toothNumber}`];
+    if (selectedTeeth.includes(toothNumber)) partes.push('seleccionado');
+    const previos = getToothPreexisting(toothNumber).map(t => t.descripcion);
+    if (previos.length > 0) partes.push(`ya tenía al llegar: ${previos.join(', ')}`);
+    const tratamientos = getToothTreatments(toothNumber)
+      .map(t => t.prestacion_usuario?.nombre_personalizado || 'Tratamiento');
+    if (tratamientos.length > 0) partes.push(`tratado en el consultorio: ${tratamientos.join(', ')}`);
+    else if (treatedTeeth.includes(toothNumber)) partes.push('con tratamientos');
+    else if (previos.length === 0 && !selectable) partes.push('sin tratamientos registrados');
+    return partes.join('. ');
+  };
+
+  const renderTooth = (number: number) => {
     const isHighlighted = highlightedTeeth.includes(number);
     const isTreated = treatedTeeth.includes(number);
     const isSelected = selectedTeeth.includes(number);
@@ -98,12 +104,25 @@ const Odontograma: React.FC<OdontogramaProps> = ({
         key={number}
         ref={(el) => { toothRefs.current[number] = el; }}
         whileHover={{ scale: 1.2, y: -5 }}
-        whileTap={selectable ? { scale: 0.9 } : {}}
+        whileTap={selectable ? { scale: 0.9 } : undefined}
         onClick={() => selectable && onToothClick?.(number)}
-        className={`relative group ${selectable ? 'cursor-pointer' : 'cursor-default'}`}
+        role={selectable ? 'button' : 'img'}
+        aria-label={getToothLabel(number)}
+        aria-pressed={selectable ? isSelected : undefined}
+        // Si no se pueden elegir, el teclado se detiene solo en los dientes que tienen algo para mostrar.
+        tabIndex={selectable || (showTooltip && (isTreated || isPreexisting)) ? 0 : -1}
+        onKeyDown={(e) => {
+          if (selectable && (e.key === 'Enter' || e.key === ' ')) {
+            e.preventDefault();
+            onToothClick?.(number);
+          }
+        }}
+        className={`relative group rounded-b-full focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 ${selectable ? 'cursor-pointer' : 'cursor-default'}`}
         style={{ zIndex: hoveredTooth === number ? 10000 : 10 }}
         onMouseEnter={(e) => showTooltip && handleToothHover(number, e)}
         onMouseLeave={handleToothLeave}
+        onFocus={(e) => showTooltip && handleToothHover(number, e)}
+        onBlur={handleToothLeave}
       >
         <motion.div
           whileHover={{ rotate: [0, -5, 5, 0] }}
@@ -133,7 +152,7 @@ const Odontograma: React.FC<OdontogramaProps> = ({
         </div>
         <div className="overflow-x-auto px-2 sm:px-4">
           <div className="flex w-max mx-auto gap-0.5 sm:gap-1">
-            {teethTop.map(tooth => renderTooth(tooth, true))}
+            {teethTop.map(tooth => renderTooth(tooth))}
           </div>
         </div>
       </div>
@@ -154,7 +173,7 @@ const Odontograma: React.FC<OdontogramaProps> = ({
       <div>
         <div className="overflow-x-auto px-2 sm:px-4">
           <div className="flex w-max mx-auto gap-0.5 sm:gap-1">
-            {teethBottom.map(tooth => renderTooth(tooth, false))}
+            {teethBottom.map(tooth => renderTooth(tooth))}
           </div>
         </div>
         <div className="text-center mt-2">
@@ -215,11 +234,11 @@ const Odontograma: React.FC<OdontogramaProps> = ({
                     {treatments.slice(0, 3).map((treatment) => (
                       <div key={treatment.id} className="border-l-2 border-green-500 pl-2 py-1">
                         <div className="text-[10px] text-gray-400">
-                          {new Date(treatment.fecha_consulta).toLocaleDateString('es-ES', { 
+                          {parseFechaLocal(treatment.fecha_consulta)?.toLocaleDateString('es-ES', { 
                             day: '2-digit', 
                             month: 'short', 
                             year: 'numeric' 
-                          })}
+                          }) ?? '-'}
                         </div>
                         <div className="font-medium text-white">
                           {treatment.prestacion_usuario?.nombre_personalizado || 'Tratamiento'}

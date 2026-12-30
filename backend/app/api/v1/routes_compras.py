@@ -67,7 +67,7 @@ def get_compra(
     tenant = TenantContext(current_user)
     compra = ComprasService.get_compra(db, compra_id, tenant.user_id)
     if not compra:
-        raise HTTPException(status_code=404, detail="Compra not found")
+        raise HTTPException(status_code=404, detail="No encontramos la compra. Actualizá la página y probá de nuevo.")
     return compra
 
 
@@ -82,7 +82,7 @@ def update_compra(
     tenant = TenantContext(current_user)
     updated = ComprasService.update_compra(db, compra_id, compra, tenant.user_id)
     if not updated:
-        raise HTTPException(status_code=404, detail="Compra not found")
+        raise HTTPException(status_code=404, detail="No encontramos la compra. Actualizá la página y probá de nuevo.")
     return updated
 
 
@@ -95,4 +95,4 @@ def delete_compra(
 ):
     tenant = TenantContext(current_user)
     if not ComprasService.delete_compra(db, compra_id, tenant.user_id):
-        raise HTTPException(status_code=404, detail="Compra not found")
+        raise HTTPException(status_code=404, detail="No encontramos la compra. Actualizá la página y probá de nuevo.")

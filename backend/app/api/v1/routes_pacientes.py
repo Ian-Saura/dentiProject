@@ -64,7 +64,7 @@ def get_paciente(
     tenant = TenantContext(current_user)
     paciente = PacientesService.get_paciente(db, paciente_id, tenant.user_id)
     if not paciente:
-        raise HTTPException(status_code=404, detail="Paciente not found")
+        raise HTTPException(status_code=404, detail="No encontramos el paciente. Actualizá la página y probá de nuevo.")
     return paciente
 
 
@@ -79,7 +79,7 @@ def update_paciente(
     tenant = TenantContext(current_user)
     updated = PacientesService.update_paciente(db, paciente_id, paciente, tenant.user_id)
     if not updated:
-        raise HTTPException(status_code=404, detail="Paciente not found")
+        raise HTTPException(status_code=404, detail="No encontramos el paciente. Actualizá la página y probá de nuevo.")
     return updated
 
 
@@ -92,7 +92,7 @@ def delete_paciente(
 ):
     tenant = TenantContext(current_user)
     if not PacientesService.delete_paciente(db, paciente_id, tenant.user_id):
-        raise HTTPException(status_code=404, detail="Paciente not found")
+        raise HTTPException(status_code=404, detail="No encontramos el paciente. Actualizá la página y probá de nuevo.")
 
 
 @router.post("/{paciente_principal_id}/merge/{paciente_duplicado_id}", response_model=PacienteOut)
@@ -112,5 +112,5 @@ def merge_pacientes(
         db, paciente_principal_id, paciente_duplicado_id, tenant.user_id
     )
     if not result:
-        raise HTTPException(status_code=404, detail="One or both patients not found")
+        raise HTTPException(status_code=404, detail="No encontramos uno de los pacientes. Actualizá la lista y probá de nuevo.")
     return result

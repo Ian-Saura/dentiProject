@@ -20,7 +20,7 @@ def has_permission(required_permissions: List[PermissionType]):
         async def get_users():
             ...
     """
-    async def permission_checker(
+    def permission_checker(
         current_user: Usuario = Depends(get_current_user),
         db: Session = Depends(get_db)
     ):
@@ -60,7 +60,7 @@ def require_role(required_role: RoleType):
         async def admin_dashboard():
             ...
     """
-    async def role_checker(
+    def role_checker(
         current_user: Usuario = Depends(get_current_user)
     ):
         if not current_user.role:

@@ -2,11 +2,12 @@ from __future__ import annotations
 
 import secrets
 from typing import List, Optional
-from datetime import date, time, datetime, timedelta, timezone
+from datetime import date, time, datetime, timedelta
 
 from sqlalchemy.orm import Session
 from fastapi import HTTPException
 
+from app.core.tiempo import ahora_argentina
 from app.models.turnos import EstadoTurno
 from app.models import Paciente
 from app.schemas.turnos import (
@@ -18,14 +19,10 @@ from app.schemas.turnos import (
 from app.repositories import turnos as turnos_repo
 from app.repositories import link_turnos as link_turnos_repo
 
-# Los consultorios trabajan con hora de Argentina (UTC-3, sin horario de verano); el servidor corre en UTC.
-ZONA_CONSULTORIO = timezone(timedelta(hours=-3))
-
 
 def ahora_consultorio() -> datetime:
     """Fecha y hora actuales del consultorio, sin zona (igual que las fechas y horas guardadas)."""
-    return datetime.now(ZONA_CONSULTORIO).replace(tzinfo=None)
-
+    return ahora_argentina()
 
 
 class TurnosService:
@@ -54,7 +51,8 @@ class TurnosService:
             return DisponibilidadResponse(slots=[], total=0)
         
         # Verificar que la duración está permitida
-        if duracion_minutos not in config.duraciones_permitidas:
+        # (una duración de 0 guardada por error nunca avanzaría al slot siguiente)
+        if duracion_minutos <= 0 or duracion_minutos not in config.duraciones_permitidas:
             raise HTTPException(
                 status_code=400,
                 detail=f"Duración no permitida. Duraciones disponibles: {config.duraciones_permitidas}"
@@ -73,6 +71,9 @@ class TurnosService:
         
         slots = []
         current_date = fecha_desde
+        ocupados = turnos_repo.TurnosOcupados(db, usuario_id, fecha_desde, fecha_hasta)
+        duracion = timedelta(minutes=duracion_minutos)
+        paso = duracion + timedelta(minutes=max(config.intervalo_descanso_minutos or 0, 0))
         
         while current_date <= fecha_hasta:
             # Verificar si es un día bloqueado
@@ -106,45 +107,36 @@ class TurnosService:
                 if not hora_inicio_str or not hora_fin_str:
                     continue
                 
-                # Convertir strings a time
-                hora_actual = datetime.strptime(hora_inicio_str, "%H:%M").time()
-                hora_fin_bloque = datetime.strptime(hora_fin_str, "%H:%M").time()
+                # Con fecha y hora completas: solo con la hora, un slot que cruza la medianoche
+                # "vuelve" a las 00:00 y el recorrido no termina nunca
+                inicio_slot = datetime.combine(current_date, datetime.strptime(hora_inicio_str, "%H:%M").time())
+                fin_bloque = datetime.combine(current_date, datetime.strptime(hora_fin_str, "%H:%M").time())
                 
                 # Generar slots dentro de este bloque
-                while True:
-                    hora_actual_dt = datetime.combine(date.today(), hora_actual)
-                    hora_fin_slot_dt = hora_actual_dt + timedelta(minutes=duracion_minutos)
-                    hora_fin_slot = hora_fin_slot_dt.time()
-                    
-                    # Si el slot se pasa del horario de atención, parar
-                    if hora_fin_slot > hora_fin_bloque:
-                        break
-                    
+                while inicio_slot + duracion <= fin_bloque:
                     # Verificar disponibilidad (que no haya otro turno)
                     disponible = turnos_repo.check_disponibilidad(
                         db=db,
                         usuario_id=usuario_id,
                         fecha=current_date,
-                        hora_inicio=hora_actual,
-                        duracion_minutos=duracion_minutos
+                        hora_inicio=inicio_slot.time(),
+                        duracion_minutos=duracion_minutos,
+                        ocupados=ocupados,
                     )
                     
                     # Un horario de hoy que ya empezó no se ofrece
-                    ya_paso = current_date == hoy and hora_actual <= ahora.time()
+                    ya_paso = inicio_slot <= ahora
 
                     if disponible and not ya_paso:
                         slots.append(SlotDisponible(
                             fecha=current_date,
-                            hora_inicio=hora_actual,
-                            hora_fin=hora_fin_slot,
+                            hora_inicio=inicio_slot.time(),
+                            hora_fin=(inicio_slot + duracion).time(),
                             duracion_minutos=duracion_minutos
                         ))
                     
                     # Avanzar al siguiente slot (duración + descanso)
-                    siguiente_slot_dt = hora_actual_dt + timedelta(
-                        minutes=duracion_minutos + config.intervalo_descanso_minutos
-                    )
-                    hora_actual = siguiente_slot_dt.time()
+                    inicio_slot += paso
             
             current_date += timedelta(days=1)
         
@@ -316,17 +308,16 @@ class TurnosService:
             )
         
         # Verificar que el horario está dentro de los bloques de atención
-        hora_inicio_dt = datetime.combine(date.today(), hora_inicio)
-        hora_fin_dt = hora_inicio_dt + timedelta(minutes=duracion_minutos)
-        hora_fin = hora_fin_dt.time()
+        inicio_turno = datetime.combine(fecha, hora_inicio)
+        fin_turno = inicio_turno + timedelta(minutes=duracion_minutos)
         
         horario_valido = False
         
         for horario in horarios_dia:
-            hora_inicio_bloque = datetime.strptime(horario['inicio'], "%H:%M").time()
-            hora_fin_bloque = datetime.strptime(horario['fin'], "%H:%M").time()
+            inicio_bloque = datetime.combine(fecha, datetime.strptime(horario['inicio'], "%H:%M").time())
+            fin_bloque = datetime.combine(fecha, datetime.strptime(horario['fin'], "%H:%M").time())
             
-            if hora_inicio >= hora_inicio_bloque and hora_fin <= hora_fin_bloque:
+            if inicio_turno >= inicio_bloque and fin_turno <= fin_bloque:
                 horario_valido = True
                 break
         
@@ -413,6 +404,7 @@ class TurnosService:
         """
         Busca un paciente por DNI. Si no existe, lo crea.
         Esto permite vincular automáticamente turnos con pacientes existentes.
+        No hace commit: se guarda junto con el turno, sin soltar antes el bloqueo de la agenda.
         """
         # Buscar paciente existente por DNI
         paciente = db.query(Paciente).filter(
@@ -421,7 +413,7 @@ class TurnosService:
         ).first()
         
         if paciente:
-            # Actualizar datos si es necesario
+            # Completar solo los datos que la ficha tiene vacíos
             if nombre and not paciente.nombre:
                 paciente.nombre = nombre
             if apellido and not paciente.apellido:
@@ -430,8 +422,7 @@ class TurnosService:
                 paciente.telefono = telefono
             if email and not paciente.email:
                 paciente.email = email
-            db.commit()
-            db.refresh(paciente)
+            db.flush()
             return paciente
         
         # Crear nuevo paciente
@@ -444,6 +435,5 @@ class TurnosService:
             email=email
         )
         db.add(nuevo_paciente)
-        db.commit()
-        db.refresh(nuevo_paciente)
+        db.flush()
         return nuevo_paciente

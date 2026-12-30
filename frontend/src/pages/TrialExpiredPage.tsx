@@ -1,4 +1,3 @@
-import React from 'react';
 import { motion } from 'framer-motion';
 import { AlertCircle, CreditCard, CheckCircle, ArrowRight, Mail } from 'lucide-react';
 
@@ -37,7 +36,7 @@ export default function TrialExpiredPage() {
         <div className="p-8">
           <div className="mb-8">
             <h2 className="text-2xl font-bold text-gray-900 mb-4">
-              Continúa transformando tu consultorio
+              Seguí transformando tu consultorio
             </h2>
             <p className="text-gray-600 text-lg">
               Tus 14 días de prueba han terminado. Para seguir usando todas las funcionalidades de Manny, 

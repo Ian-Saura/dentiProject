@@ -36,7 +36,9 @@ cd /opt/dentiproject
 
 # Agregar SYNC_DATABASE_URL si no existe
 if ! grep -q "SYNC_DATABASE_URL" .env 2>/dev/null; then
-    echo "SYNC_DATABASE_URL=postgresql://denti_user:denti_pass@db:5432/consultorio_db" | sudo tee -a .env
+    DB_PASS=$(grep '^POSTGRES_PASSWORD=' .env | cut -d= -f2-)
+    if [ -z "$DB_PASS" ]; then echo "Falta POSTGRES_PASSWORD en /opt/dentiproject/.env" >&2; exit 1; fi
+    echo "SYNC_DATABASE_URL=postgresql://denti_user:${DB_PASS}@db:5432/consultorio_db" | sudo tee -a .env > /dev/null
     sudo chown dentiapp:dentiapp .env
 fi
 ENDSSH

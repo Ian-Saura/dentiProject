@@ -1,6 +1,6 @@
 import axios from 'axios';
 import api from './api';
-import { AuthResponse, User } from '@/types';
+import { User } from '@/types';
 
 interface RegisterData {
   username?: string;
@@ -89,6 +89,8 @@ export const authService = {
         headers: { Authorization: `Bearer ${token}` },
         timeout: 10000,
       });
+      // Si mientras tanto se cerró la sesión o se cambió de cuenta, estos datos ya no corresponden.
+      if (localStorage.getItem('access_token') !== token) return null;
       localStorage.setItem('user_info', JSON.stringify(response.data));
       return response.data;
     } catch {

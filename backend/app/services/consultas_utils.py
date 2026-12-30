@@ -1,12 +1,13 @@
 from __future__ import annotations
 
-from datetime import datetime, date, timedelta
+from datetime import date, timedelta
 from typing import Dict, List, Any, Optional
 
-from sqlalchemy import or_, extract
 from sqlalchemy.orm import Session, joinedload
 
+from app.core.tiempo import ahora_argentina
 from app.models import Consulta, Paciente, PrestacionUsuario
+from app.repositories.pacientes import condicion_busqueda_paciente
 from app.schemas import ConsultaOut
 from app.services.saldos import attach_saldos, sum_pagos_por_consulta
 
@@ -29,7 +30,7 @@ class ConsultasUtilsService:
             joinedload(Consulta.prestacion_usuario),
         )
 
-        fecha_actual = datetime.now()
+        fecha_actual = ahora_argentina()
         if mostrar_desde == "Este mes":
             first_day = date(fecha_actual.year, fecha_actual.month, 1)
             query = query.filter(Consulta.fecha_consulta >= first_day)
@@ -94,13 +95,9 @@ class ConsultasUtilsService:
             joinedload(Consulta.prestacion_usuario),
         )
 
-        if paciente:
-            query = query.join(Paciente, Consulta.paciente_id == Paciente.id).filter(
-                or_(
-                    Paciente.nombre.ilike(f"%{paciente}%"),
-                    Paciente.apellido.ilike(f"%{paciente}%"),
-                )
-            )
+        condicion_paciente = condicion_busqueda_paciente(paciente) if paciente else None
+        if condicion_paciente is not None:
+            query = query.join(Paciente, Consulta.paciente_id == Paciente.id).filter(condicion_paciente)
 
         if tratamiento and tratamiento != "Todos":
             query = query.join(

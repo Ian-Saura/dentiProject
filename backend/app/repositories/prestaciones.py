@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Dict, List, Optional
 
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.models import Prestacion
@@ -46,7 +46,7 @@ def list_prestaciones(
 
 
 def count_prestaciones(db: Session, filtros: Optional[Dict[str, any]] = None) -> int:
-    query = select(Prestacion).where(Prestacion.activo == True)
+    query = select(func.count(Prestacion.id)).where(Prestacion.activo == True)
 
     if filtros:
         if "q" in filtros and filtros["q"]:
@@ -58,8 +58,7 @@ def count_prestaciones(db: Session, filtros: Optional[Dict[str, any]] = None) ->
                 )
             )
 
-    result = db.execute(query)
-    return len(result.scalars().all())
+    return db.execute(query).scalar_one()
 
 
 def get_prestacion(db: Session, prestacion_id: int) -> Optional[Prestacion]:

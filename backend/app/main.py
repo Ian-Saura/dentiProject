@@ -44,11 +44,12 @@ app.add_middleware(GZipMiddleware, minimum_size=1000)
 app.add_middleware(RequestIdMiddleware)
 app.add_middleware(AuditMiddleware)  # Audit middleware for tracking
 
-# CORS middleware
+# CORS middleware. Con "*" no se aceptan credenciales: si no, cualquier sitio podría usarlas.
+cors_origins = settings.cors_origin_list()
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=settings.cors_origin_list(),
-    allow_credentials=True,
+    allow_origins=cors_origins,
+    allow_credentials="*" not in cors_origins,
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -86,31 +87,49 @@ def startup_event():
     from app.db.session import engine, SessionLocal
     Base.metadata.create_all(bind=engine)
 
-    # Existing DBs: create_all does not add columns to consultas
+    # No hay migraciones: en una base que ya existe, create_all no agrega columnas ni índices
+    # a las tablas viejas, así que se agregan acá. Todo es idempotente (IF NOT EXISTS).
     from sqlalchemy import text
-    try:
-        with engine.begin() as conn:
-            conn.execute(text(
-                "ALTER TABLE consultas ADD COLUMN IF NOT EXISTS presupuesto_id INTEGER "
-                "REFERENCES presupuestos(id) ON DELETE SET NULL"
-            ))
-            conn.execute(text(
-                "ALTER TABLE presupuestos ADD COLUMN IF NOT EXISTS nombre_profesional VARCHAR(200)"
-            ))
-            conn.execute(text(
-                "ALTER TABLE presupuestos ADD COLUMN IF NOT EXISTS matricula_profesional VARCHAR(80)"
-            ))
-    except Exception as e:
-        print(f"⚠️ Warning: Could not add consultas.presupuesto_id: {e}")
 
-    try:
+    # Columnas que el código ya usa. Si alguna no se puede crear, la app no debe arrancar:
+    # quedaría andando con consultas que fallan (por ejemplo, el login), y así el deploy
+    # detecta el problema y vuelve a la versión anterior.
+    columnas = [
+        "ALTER TABLE consultas ADD COLUMN IF NOT EXISTS presupuesto_id INTEGER "
+        "REFERENCES presupuestos(id) ON DELETE SET NULL",
+        "ALTER TABLE presupuestos ADD COLUMN IF NOT EXISTS nombre_profesional VARCHAR(200)",
+        "ALTER TABLE presupuestos ADD COLUMN IF NOT EXISTS matricula_profesional VARCHAR(80)",
+        "ALTER TABLE pacientes ADD COLUMN IF NOT EXISTS tratamientos_previos JSON",
+        "ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS reset_password_token VARCHAR(6)",
+        "ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS reset_password_expires TIMESTAMP",
+        "ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS reset_password_attempts INTEGER NOT NULL DEFAULT 0",
+    ]
+    # Índices: solo aceleran. Si uno falla se avisa y la app sigue.
+    indices = [
+        "CREATE INDEX IF NOT EXISTS idx_consultas_fecha_usuario ON consultas (usuario_id, fecha_consulta)",
+        "CREATE INDEX IF NOT EXISTS idx_consultas_paciente ON consultas (paciente_id)",
+        "CREATE INDEX IF NOT EXISTS idx_consultas_presupuesto ON consultas (presupuesto_id)",
+        "CREATE INDEX IF NOT EXISTS idx_pagos_usuario ON pagos (usuario_id)",
+        "CREATE INDEX IF NOT EXISTS idx_pagos_paciente ON pagos (paciente_id)",
+        "CREATE INDEX IF NOT EXISTS idx_pagos_consulta ON pagos (consulta_id)",
+        "CREATE INDEX IF NOT EXISTS idx_pagos_presupuesto ON pagos (presupuesto_id)",
+        "CREATE INDEX IF NOT EXISTS idx_presupuestos_usuario ON presupuestos (usuario_id)",
+        "CREATE INDEX IF NOT EXISTS idx_presupuestos_paciente ON presupuestos (paciente_id)",
+        "CREATE INDEX IF NOT EXISTS idx_presupuestos_consulta ON presupuestos (consulta_id)",
+        "CREATE INDEX IF NOT EXISTS idx_presupuesto_items_presupuesto ON presupuesto_items (presupuesto_id)",
+    ]
+    # SQLite (tests) no acepta ADD COLUMN IF NOT EXISTS y arma las tablas completas con create_all
+    if engine.dialect.name == "postgresql":
         with engine.begin() as conn:
-            conn.execute(text(
-                "ALTER TABLE pacientes ADD COLUMN IF NOT EXISTS tratamientos_previos JSON"
-            ))
-    except Exception as e:
-        print(f"⚠️ Warning: Could not add pacientes.tratamientos_previos: {e}")
-    
+            for sentencia in columnas:
+                conn.execute(text(sentencia))
+        for sentencia in indices:
+            try:
+                with engine.begin() as conn:
+                    conn.execute(text(sentencia))
+            except Exception as e:
+                print(f"⚠️ Warning: no se pudo crear un índice ({sentencia}): {e}")
+
     # Initialize roles and permissions
     from app.services.role_service import RoleService
     db = SessionLocal()

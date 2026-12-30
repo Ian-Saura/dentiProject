@@ -1,11 +1,12 @@
-import React, { useState, useMemo } from 'react';
+import React, { useEffect, useState, useMemo } from 'react';
 import { useQuery } from 'react-query';
-import { TrendingUp, DollarSign, Calendar, PieChart, BarChart3, Download, Sparkles, ArrowUpDown } from 'lucide-react';
+import { TrendingUp, DollarSign, Calendar, PieChart, BarChart3, Download, Sparkles, ArrowUpDown, AlertCircle, RefreshCw } from 'lucide-react';
 import LoadingSpinner from '@/components/LoadingSpinner';
 import AnimatedCard from '@/components/AnimatedCard';
 import { motion } from 'framer-motion';
-import { consultasService, configService } from '@/services';
+import { consultasService, analyticsService } from '@/services';
 import { gastosService } from '@/services/gastos';
+import { fechaLocalISO, hoyLocalISO, parseFechaLocal } from '@/utils/fechas';
 
 interface MonthlyPL {
   month: string;
@@ -26,87 +27,119 @@ interface CashFlowData {
   acumulado: number;
 }
 
+// Máximo que devuelve el backend en un solo pedido.
+const LIMITE_PRESTACIONES = 10000;
+
+// Rango del período como fechas YYYY-MM-DD: es lo que recibe la API y se compara como texto.
+const getPeriodRange = (periodo: string, custom: { from: string; to: string }): { from?: string; to?: string } => {
+  const now = new Date();
+  const primerDia = (mesesAtras: number) =>
+    fechaLocalISO(new Date(now.getFullYear(), now.getMonth() - mesesAtras, 1));
+
+  switch (periodo) {
+    case 'lastmonth':
+      return { from: primerDia(1), to: fechaLocalISO(new Date(now.getFullYear(), now.getMonth(), 0)) };
+    case 'custom':
+      return { from: custom.from || undefined, to: custom.to || undefined };
+    case '3months':
+      return { from: primerDia(3) };
+    case '6months':
+      return { from: primerDia(6) };
+    case '12months':
+      return { from: primerDia(12) };
+    default:
+      return {};
+  }
+};
+
+// Claves YYYY-MM de todos los meses entre dos meses, incluidos ambos.
+const mesesEntre = (desde: string, hasta: string): string[] => {
+  const meses: string[] = [];
+  let [anio, mes] = desde.split('-').map(Number);
+  let clave = desde;
+  while (clave <= hasta) {
+    meses.push(clave);
+    mes += 1;
+    if (mes > 12) {
+      mes = 1;
+      anio += 1;
+    }
+    clave = `${String(anio).padStart(4, '0')}-${String(mes).padStart(2, '0')}`;
+  }
+  return meses;
+};
+
+const nombreMes = (clave: string): string =>
+  parseFechaLocal(`${clave}-01`)?.toLocaleDateString('es-AR', { year: 'numeric', month: 'long' }) ?? clave;
+
 const FinancialReportsPage: React.FC = () => {
   const [selectedPeriod, setSelectedPeriod] = useState('6months');
   const [customFrom, setCustomFrom] = useState('');
   const [customTo, setCustomTo] = useState('');
+  const [customAplicado, setCustomAplicado] = useState({ from: '', to: '' });
   const [reportType, setReportType] = useState<'pl' | 'cashflow' | 'profitability'>('pl');
   const [sortBy, setSortBy] = useState<'month' | 'ingresos' | 'utilidad' | 'margen'>('month');
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc');
 
+  // Al escribir una fecha a mano el campo pasa por años incompletos (0002, 0020...):
+  // esperar a que termine antes de pedir los datos.
+  useEffect(() => {
+    const timer = setTimeout(() => setCustomAplicado({ from: customFrom, to: customTo }), 500);
+    return () => clearTimeout(timer);
+  }, [customFrom, customTo]);
+
+  const { from, to } = getPeriodRange(selectedPeriod, customAplicado);
+
   // Fetch consultations for financial analysis
-  const { data: consultasData, isLoading: loadingConsultas } = useQuery(
-    ['consultas-financial', selectedPeriod],
-    () => consultasService.getConsultas({ limit: 1000 }),
+  const consultasQuery = useQuery(
+    ['consultas-financial', from ?? null, to ?? null],
+    () => consultasService.getConsultas({ limit: LIMITE_PRESTACIONES, from, to }),
     { keepPreviousData: true }
   );
 
-  // Fetch cost analysis
-  const { data: costAnalysis, isLoading: loadingCosts } = useQuery(
-    'cost-analysis',
-    configService.getCostAnalysis
+  // Primera prestación cargada en la cuenta: los meses anteriores no se cuentan,
+  // porque sumarían gastos fijos de cuando todavía no se usaba Manny.
+  const primeraQuery = useQuery(['consultas-financial', 'primera'], () =>
+    consultasService.getConsultas({ limit: 1, order_by: 'fecha_consulta' })
   );
 
-  // Fetch gastos fijos for real monthly costs
-  const { data: gastosData, isLoading: loadingGastos } = useQuery(
-    'gastos-fijos',
-    gastosService.getGastos
-  );
+  // Mismas claves que usan Configuración, Calculadora e Inicio, para compartir los datos
+  const costosQuery = useQuery('costos-analisis', analyticsService.getCostosAnalisis);
+  const gastosQuery = useQuery('gastos', gastosService.getGastos);
 
-  const isLoading = loadingConsultas || loadingCosts || loadingGastos;
+  const consultasData = consultasQuery.data;
+  const costAnalysis = costosQuery.data;
+  const gastosData = gastosQuery.data;
+  const primerMesCuenta = primeraQuery.data?.data[0]?.fecha_consulta.slice(0, 7);
 
-  const getPeriodRange = (): { start: Date | null; end: Date | null } => {
-    const now = new Date();
-    if (selectedPeriod === 'lastmonth') {
-      return {
-        start: new Date(now.getFullYear(), now.getMonth() - 1, 1),
-        end: new Date(now.getFullYear(), now.getMonth(), 0, 23, 59, 59, 999),
-      };
-    }
-    if (selectedPeriod === 'custom') {
-      return {
-        start: customFrom ? new Date(`${customFrom}T00:00:00`) : null,
-        end: customTo ? new Date(`${customTo}T23:59:59`) : null,
-      };
-    }
-    if (selectedPeriod === '3months') {
-      return { start: new Date(now.getFullYear(), now.getMonth() - 3, 1), end: null };
-    }
-    if (selectedPeriod === '6months') {
-      return { start: new Date(now.getFullYear(), now.getMonth() - 6, 1), end: null };
-    }
-    if (selectedPeriod === '12months') {
-      return { start: new Date(now.getFullYear(), now.getMonth() - 12, 1), end: null };
-    }
-    return { start: null, end: null };
+  const consultasPrincipales = [consultasQuery, costosQuery, gastosQuery];
+  const isLoading = consultasPrincipales.some((q) => q.isLoading) || primeraQuery.isLoading;
+  const hayError = consultasPrincipales.some((q) => q.isError && !q.data);
+  // Mientras llega un período nuevo, `consultasData` todavía es la del anterior.
+  const cambiandoPeriodo = consultasQuery.isPreviousData;
+  const reporteListo = !hayError && !cambiandoPeriodo;
+  const truncado = reporteListo && !!consultasData && consultasData.total > consultasData.data.length;
+
+  const reintentar = () => {
+    consultasPrincipales.filter((q) => q.isError).forEach((q) => q.refetch());
   };
 
   // Calculate monthly P&L
-  const calculateMonthlyPL = (): MonthlyPL[] => {
+  const monthlyPL = useMemo((): MonthlyPL[] => {
     if (!consultasData?.data || !costAnalysis || !gastosData) return [];
-
-    const { start: startDate, end: endDate } = getPeriodRange();
 
     const monthlyData: { [key: string]: MonthlyPL } = {};
     // Calculate real monthly fixed costs from gastos fijos
     const monthlyFixedCost = gastosData
       .filter(g => g.activo)
-      .reduce((sum, g) => sum + g.monto_mensual_ars, 0);
+      .reduce((sum, g) => sum + (g.monto_mensual_ars ?? 0), 0);
     const hourlyEquipmentCost = costAnalysis.costo_hora_ars || 0;
 
-    consultasData.data.forEach(consulta => {
-      const date = new Date(consulta.fecha_consulta);
-      
-      if (startDate && date < startDate) return;
-      if (endDate && date > endDate) return;
-      
-      const monthKey = `${date.getFullYear()}-${(date.getMonth() + 1).toString().padStart(2, '0')}`;
-      const monthName = date.toLocaleDateString('es-ES', { year: 'numeric', month: 'long' });
-
+    const agregarMes = (monthKey: string) => {
       if (!monthlyData[monthKey]) {
         monthlyData[monthKey] = {
-          month: monthName,
-          monthKey: monthKey, // Add monthKey for proper sorting
+          month: nombreMes(monthKey),
+          monthKey,
           ingresos: 0,
           gastos_fijos: monthlyFixedCost,
           gastos_equipos: 0,
@@ -115,11 +148,29 @@ const FinancialReportsPage: React.FC = () => {
           consultas_count: 0
         };
       }
+      return monthlyData[monthKey];
+    };
 
-      monthlyData[monthKey].ingresos += consulta.monto_abonado ?? consulta.monto_ars;
-      monthlyData[monthKey].gastos_equipos += hourlyEquipmentCost * 1; // Assume 1 hour per consultation
-      monthlyData[monthKey].consultas_count += 1;
+    consultasData.data.forEach(consulta => {
+      const month = agregarMes(consulta.fecha_consulta.slice(0, 7));
+      month.ingresos += consulta.monto_abonado ?? consulta.monto_ars;
+      month.gastos_equipos += hourlyEquipmentCost * 1; // Assume 1 hour per consultation
+      month.consultas_count += 1;
     });
+
+    // Los meses del período sin prestaciones también tienen gastos fijos. Si faltan prestaciones por
+    // el límite, se arranca en el primer mes recibido: los anteriores parecerían vacíos sin serlo.
+    const primerMesRecibido = Object.keys(monthlyData).sort()[0];
+    const incompleto = consultasData.total > consultasData.data.length;
+    let primerMes = incompleto ? primerMesRecibido : primerMesCuenta ?? primerMesRecibido;
+    // Una fecha mal cargada (año 0202) no tiene que generar miles de meses.
+    if (primerMes && primerMes < '2000-01') primerMes = '2000-01';
+    if (primerMes) {
+      const mesActual = hoyLocalISO().slice(0, 7);
+      const desde = from && from.slice(0, 7) > primerMes ? from.slice(0, 7) : primerMes;
+      const hasta = to && to.slice(0, 7) < mesActual ? to.slice(0, 7) : mesActual;
+      mesesEntre(desde, hasta).forEach(agregarMes);
+    }
 
     // Calculate final metrics
     Object.values(monthlyData).forEach(month => {
@@ -132,41 +183,38 @@ const FinancialReportsPage: React.FC = () => {
     return Object.entries(monthlyData)
       .sort(([keyA], [keyB]) => keyB.localeCompare(keyA))
       .map(([_, data]) => data);
-  };
+  }, [consultasData, costAnalysis, gastosData, primerMesCuenta, from, to]);
 
   // Calculate cash flow
-  const calculateCashFlow = (): CashFlowData[] => {
-    const monthlyPL = calculateMonthlyPL();
+  const cashFlowData = useMemo((): CashFlowData[] => {
     let acumulado = 0;
 
-    return monthlyPL.map(month => {
-      const flujo_neto = month.utilidad_bruta;
-      acumulado += flujo_neto;
-      
-      return {
-        month: month.month,
-        ingresos: month.ingresos,
-        gastos: month.gastos_fijos + month.gastos_equipos,
-        flujo_neto,
-        acumulado
-      };
-    });
-  };
+    // El acumulado se suma del mes más viejo al más nuevo; después se vuelve al orden de la tabla.
+    return [...monthlyPL]
+      .reverse()
+      .map(month => {
+        const flujo_neto = month.utilidad_bruta;
+        acumulado += flujo_neto;
+
+        return {
+          month: month.month,
+          ingresos: month.ingresos,
+          gastos: month.gastos_fijos + month.gastos_equipos,
+          flujo_neto,
+          acumulado
+        };
+      })
+      .reverse();
+  }, [monthlyPL]);
 
   // Calculate treatment profitability
-  const calculateTreatmentProfitability = () => {
+  const treatmentProfitability = useMemo(() => {
     if (!consultasData?.data || !costAnalysis) return [];
 
     const treatmentData: { [key: string]: any } = {};
     const hourlyRate = costAnalysis.costo_hora_ars || 28500;
 
-    const { start: startDate, end: endDate } = getPeriodRange();
-
     consultasData.data.forEach(consulta => {
-      const date = new Date(consulta.fecha_consulta);
-      if (startDate && date < startDate) return;
-      if (endDate && date > endDate) return;
-
       const treatment = consulta.prestacion_usuario?.nombre_personalizado || 'Consulta';
       
       if (!treatmentData[treatment]) {
@@ -176,7 +224,7 @@ const FinancialReportsPage: React.FC = () => {
           total_cost: 0,
           sessions_count: 0,
           avg_revenue: 0,
-          profit_margin: 0
+          profit_margin: null
         };
       }
 
@@ -187,14 +235,23 @@ const FinancialReportsPage: React.FC = () => {
 
     return Object.values(treatmentData).map((treatment: any) => {
       treatment.avg_revenue = treatment.total_revenue / treatment.sessions_count;
-      treatment.profit_margin = ((treatment.total_revenue - treatment.total_cost) / treatment.total_revenue) * 100;
+      // Sin nada cobrado no hay margen que calcular (daría -Infinity): queda en null y se muestra "-"
+      treatment.profit_margin = treatment.total_revenue > 0
+        ? ((treatment.total_revenue - treatment.total_cost) / treatment.total_revenue) * 100
+        : null;
       return treatment;
-    }).sort((a: any, b: any) => b.profit_margin - a.profit_margin);
-  };
+    }).sort((a: any, b: any) => (b.profit_margin ?? -Infinity) - (a.profit_margin ?? -Infinity) || 0);
+  }, [consultasData, costAnalysis]);
 
-  const monthlyPL = calculateMonthlyPL();
-  const cashFlowData = calculateCashFlow();
-  const treatmentProfitability = calculateTreatmentProfitability();
+  const masRentables = treatmentProfitability.filter((t: any) => t.profit_margin !== null).slice(0, 3);
+
+  // El promedio cuenta solo los meses con prestaciones; un mes sin ingresos no tiene margen.
+  const margenPromedio = useMemo(() => {
+    const conPrestaciones = monthlyPL.filter(m => m.consultas_count > 0);
+    return conPrestaciones.length
+      ? conPrestaciones.reduce((sum, m) => sum + m.margen_porcentaje, 0) / conPrestaciones.length
+      : 0;
+  }, [monthlyPL]);
 
   // Sort monthly P&L data
   const sortedMonthlyPL = useMemo(() => {
@@ -231,7 +288,7 @@ const FinancialReportsPage: React.FC = () => {
     if (reportType === 'pl') {
       csvContent = 'Mes,Ingresos,Gastos Fijos,Gastos Equipos,Utilidad Bruta,Margen %,Prestaciones\n';
       monthlyPL.forEach(row => {
-        csvContent += `${row.month},${row.ingresos},${row.gastos_fijos},${row.gastos_equipos},${row.utilidad_bruta},${row.margen_porcentaje.toFixed(2)},${row.consultas_count}\n`;
+        csvContent += `${row.month},${row.ingresos},${row.gastos_fijos},${row.gastos_equipos},${row.utilidad_bruta},${row.ingresos > 0 ? row.margen_porcentaje.toFixed(2) : ''},${row.consultas_count}\n`;
       });
       filename = 'reporte_pyg.csv';
     } else if (reportType === 'cashflow') {
@@ -241,9 +298,9 @@ const FinancialReportsPage: React.FC = () => {
       });
       filename = 'flujo_caja.csv';
     } else {
-      csvContent = 'Tratamiento,Ingresos Totales,Costos Totales,Sesiones,Ingreso Promedio,Margen %\n';
+      csvContent = 'Tratamiento,Ingresos Totales,Costos Totales,Prestaciones,Ingreso Promedio,Margen %\n';
       treatmentProfitability.forEach((row: any) => {
-        csvContent += `${row.tratamiento},${row.total_revenue},${row.total_cost},${row.sessions_count},${row.avg_revenue.toFixed(0)},${row.profit_margin.toFixed(2)}\n`;
+        csvContent += `"${row.tratamiento.replace(/"/g, '""')}",${row.total_revenue},${row.total_cost},${row.sessions_count},${row.avg_revenue.toFixed(0)},${row.profit_margin === null ? '' : row.profit_margin.toFixed(2)}\n`;
       });
       filename = 'rentabilidad_tratamientos.csv';
     }
@@ -305,7 +362,8 @@ const FinancialReportsPage: React.FC = () => {
             whileHover={{ scale: 1.01 }}
             whileTap={{ scale: 0.98 }}
             onClick={downloadReport}
-            className="btn-premium flex items-center space-x-2"
+            disabled={!reporteListo}
+            className="btn-premium flex items-center space-x-2 disabled:opacity-50"
           >
             <Download className="h-5 w-5" />
             <span>Descargar Reporte</span>
@@ -333,7 +391,7 @@ const FinancialReportsPage: React.FC = () => {
                     : 'bg-white text-gray-700 hover:bg-gray-50 border border-gray-200'
                 }`}
               >
-                P&L Mensual
+                Resultados Mensuales
               </motion.button>
               <motion.button
                 whileHover={{ scale: 1.01 }}
@@ -377,10 +435,9 @@ const FinancialReportsPage: React.FC = () => {
                       const now = new Date();
                       const from = new Date(now.getFullYear(), now.getMonth() - 1, 1);
                       const to = new Date(now.getFullYear(), now.getMonth(), 0);
-                      const iso = (d: Date) =>
-                        `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-                      setCustomFrom(iso(from));
-                      setCustomTo(iso(to));
+                      setCustomFrom(fechaLocalISO(from));
+                      setCustomTo(fechaLocalISO(to));
+                      setCustomAplicado({ from: fechaLocalISO(from), to: fechaLocalISO(to) });
                     }
                   }}
                   className="form-input w-full pl-4 pr-10 py-3 text-base font-medium bg-gradient-to-r from-white to-gray-50 border border-gray-200 focus:border-dental-500 focus:ring-2 focus:ring-dental-500/20 rounded-xl shadow-md hover:shadow-lg transition-all cursor-pointer"
@@ -424,8 +481,40 @@ const FinancialReportsPage: React.FC = () => {
         </div>
       </AnimatedCard>
 
+      {hayError && (
+        <div className="glass rounded-2xl p-8 shadow-soft border border-white/20 text-center" role="alert">
+          <AlertCircle className="h-12 w-12 mx-auto mb-4 text-red-500" />
+          <h3 className="text-xl font-bold text-gray-900 mb-2">No pudimos cargar el reporte</h3>
+          <p className="text-gray-600 mb-6">Tus datos están guardados. Revisá la conexión y probá de nuevo.</p>
+          <button type="button" onClick={reintentar} className="btn-premium inline-flex items-center gap-2">
+            <RefreshCw className="h-5 w-5" />
+            Reintentar
+          </button>
+        </div>
+      )}
+
+      {!hayError && cambiandoPeriodo && (
+        <div className="flex items-center justify-center h-64">
+          <LoadingSpinner size="lg" />
+        </div>
+      )}
+
+      {truncado && consultasData && (
+        <div
+          className="flex items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900"
+          role="alert"
+        >
+          <AlertCircle className="h-5 w-5 flex-shrink-0 text-amber-600" />
+          <p>
+            Este período tiene {consultasData.total.toLocaleString('es-AR')} prestaciones y el reporte suma solo las{' '}
+            {consultasData.data.length.toLocaleString('es-AR')} más recientes. Elegí un período más corto para ver los
+            totales completos.
+          </p>
+        </div>
+      )}
+
       {/* P&L Report */}
-      {reportType === 'pl' && (
+      {reporteListo && reportType === 'pl' && (
         <AnimatedCard delay={0.2}>
           <div className="glass rounded-2xl p-6 shadow-soft border border-white/20">
           <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between mb-4 gap-4">
@@ -449,6 +538,7 @@ const FinancialReportsPage: React.FC = () => {
                 onClick={() => setSortOrder(sortOrder === 'asc' ? 'desc' : 'asc')}
                 className="p-2 border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors"
                 title={sortOrder === 'asc' ? 'Ascendente' : 'Descendente'}
+                aria-label={sortOrder === 'asc' ? 'Orden ascendente' : 'Orden descendente'}
               >
                 <ArrowUpDown className={`h-4 w-4 ${sortOrder === 'desc' ? 'rotate-180' : ''} transition-transform`} />
               </button>
@@ -484,12 +574,19 @@ const FinancialReportsPage: React.FC = () => {
                     <td className={`font-bold ${month.utilidad_bruta >= 0 ? 'text-green-600' : 'text-red-600'}`}>
                       ${month.utilidad_bruta.toLocaleString('es-AR')}
                     </td>
-                    <td className={`font-medium ${month.margen_porcentaje >= 0 ? 'text-green-600' : 'text-red-600'}`}>
-                      {month.margen_porcentaje.toFixed(1)}%
+                    <td className={`font-medium ${month.ingresos > 0 ? (month.margen_porcentaje >= 0 ? 'text-green-600' : 'text-red-600') : 'text-gray-500'}`}>
+                      {month.ingresos > 0 ? `${month.margen_porcentaje.toFixed(1)}%` : '-'}
                     </td>
                     <td>{month.consultas_count}</td>
                   </tr>
                 ))}
+                {sortedMonthlyPL.length === 0 && (
+                  <tr>
+                    <td colSpan={7} className="text-center text-gray-500">
+                      No hay prestaciones en este período
+                    </td>
+                  </tr>
+                )}
               </tbody>
             </table>
           </div>
@@ -540,9 +637,7 @@ const FinancialReportsPage: React.FC = () => {
               <div className="relative z-10">
                 <div className="text-xs font-medium text-white/80 mb-1">Margen Promedio</div>
                 <div className="text-3xl font-bold">
-                  {monthlyPL.length > 0 ? 
-                    (monthlyPL.reduce((sum, m) => sum + m.margen_porcentaje, 0) / monthlyPL.length).toFixed(1) : 0
-                  }%
+                  {margenPromedio.toFixed(1)}%
                 </div>
               </div>
             </motion.div>
@@ -552,7 +647,7 @@ const FinancialReportsPage: React.FC = () => {
       )}
 
       {/* Cash Flow Report */}
-      {reportType === 'cashflow' && (
+      {reporteListo && reportType === 'cashflow' && (
         <AnimatedCard delay={0.2}>
           <div className="glass rounded-2xl p-6 shadow-soft border border-white/20">
           <div className="flex items-center space-x-2 mb-4">
@@ -589,6 +684,13 @@ const FinancialReportsPage: React.FC = () => {
                     </td>
                   </tr>
                 ))}
+                {cashFlowData.length === 0 && (
+                  <tr>
+                    <td colSpan={5} className="text-center text-gray-500">
+                      No hay prestaciones en este período
+                    </td>
+                  </tr>
+                )}
               </tbody>
             </table>
           </div>
@@ -597,7 +699,7 @@ const FinancialReportsPage: React.FC = () => {
       )}
 
       {/* Treatment Profitability Report */}
-      {reportType === 'profitability' && (
+      {reporteListo && reportType === 'profitability' && (
         <AnimatedCard delay={0.2}>
           <div className="glass rounded-2xl p-6 shadow-soft border border-white/20">
           <div className="flex items-center justify-between mb-4">
@@ -617,7 +719,7 @@ const FinancialReportsPage: React.FC = () => {
                   <th>Tratamiento</th>
                   <th>Ingresos Totales</th>
                   <th>Costos Totales</th>
-                  <th>Sesiones</th>
+                  <th>Prestaciones</th>
                   <th>Ingreso Promedio</th>
                   <th>Margen %</th>
                 </tr>
@@ -636,11 +738,20 @@ const FinancialReportsPage: React.FC = () => {
                     <td className="font-medium">
                       ${treatment.avg_revenue.toLocaleString('es-AR')}
                     </td>
-                    <td className={`font-bold ${treatment.profit_margin >= 0 ? 'text-green-600' : 'text-red-600'}`}>
-                      {treatment.profit_margin.toFixed(1)}%
+                    <td className={`font-bold ${
+                      treatment.profit_margin === null ? 'text-gray-500' : treatment.profit_margin >= 0 ? 'text-green-600' : 'text-red-600'
+                    }`}>
+                      {treatment.profit_margin === null ? '-' : `${treatment.profit_margin.toFixed(1)}%`}
                     </td>
                   </tr>
                 ))}
+                {treatmentProfitability.length === 0 && (
+                  <tr>
+                    <td colSpan={6} className="text-center text-gray-500">
+                      No hay prestaciones en este período
+                    </td>
+                  </tr>
+                )}
               </tbody>
             </table>
           </div>
@@ -649,7 +760,7 @@ const FinancialReportsPage: React.FC = () => {
           <div className="mt-6">
             <h4 className="text-md font-semibold mb-3">Tratamientos Más Rentables</h4>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              {treatmentProfitability.slice(0, 3).map((treatment: any, index) => (
+              {masRentables.map((treatment: any, index) => (
                 <div key={index} className="p-4 bg-gradient-to-r from-green-50 to-blue-50 rounded-lg">
                   <div className="text-lg font-bold text-gray-900">{treatment.tratamiento}</div>
                   <div className="text-2xl font-bold text-green-600">{treatment.profit_margin.toFixed(1)}%</div>

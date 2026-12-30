@@ -1,5 +1,5 @@
 import api from './api';
-import { Consulta, ConsultaCreate, FilterOptions } from '@/types';
+import { Consulta, ConsultaCreate } from '@/types';
 
 export const consultasService = {
   async getConsultas(params?: {

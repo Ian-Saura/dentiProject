@@ -4,6 +4,7 @@ import { Check, Download, ExternalLink, FileText, Loader2, ShieldCheck } from 'l
 import toast from 'react-hot-toast';
 import { plansService } from '@/services';
 import type { Recibo } from '@/services/plans';
+import { mensajeDeError } from '@/utils/errores';
 
 const MERCADOPAGO_LINK =
   'https://www.mercadopago.com.ar/subscriptions/checkout?preapproval_plan_id=e3cbe4338d4d424abb2b4b3da6d229e1';
@@ -42,8 +43,13 @@ const importe = (monto: number, moneda: string) => {
 };
 
 const SubscriptionPage: React.FC = () => {
-  const { data: planStatus, isLoading } = useQuery('plan-status', () => plansService.getMyPlanStatus());
-  const { data: recibos, isLoading: recibosLoading } = useQuery('mis-recibos', () => plansService.getMyRecibos());
+  const { data: planStatus, isLoading, isError: planError, refetch: refetchPlan } = useQuery('plan-status', () => plansService.getMyPlanStatus());
+  const {
+    data: recibos,
+    isLoading: recibosLoading,
+    isError: recibosError,
+    refetch: refetchRecibos,
+  } = useQuery('mis-recibos', () => plansService.getMyRecibos());
   const [descargando, setDescargando] = useState<number | null>(null);
 
   const isPremium = planStatus?.plan === 'premium' || planStatus?.plan === 'enterprise';
@@ -56,8 +62,12 @@ const SubscriptionPage: React.FC = () => {
     setDescargando(recibo.id);
     try {
       await plansService.downloadRecibo(recibo);
-    } catch {
-      toast.error('No pudimos descargar el comprobante. Probá de nuevo.');
+    } catch (error: any) {
+      // Los errores de sesión, de servidor y de red ya los avisa el interceptor de axios
+      const status = error?.response?.status;
+      if (status && status < 500 && status !== 401 && status !== 403) {
+        toast.error(mensajeDeError(error, 'No pudimos descargar el comprobante. Probá de nuevo.'));
+      }
     } finally {
       setDescargando(null);
     }
@@ -70,6 +80,21 @@ const SubscriptionPage: React.FC = () => {
         <div className="grid gap-6 lg:grid-cols-2">
           <div className="skeleton h-72 rounded-2xl" />
           <div className="skeleton h-72 rounded-2xl" />
+        </div>
+      </div>
+    );
+  }
+
+  // Sin este dato no sabemos si ya pagó: mejor no mostrar "Prueba gratuita" ni los botones de pago
+  if (planError && !planStatus) {
+    return (
+      <div className="mx-auto max-w-5xl p-4 sm:p-6">
+        <h1 className="mb-8 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">Tu suscripción</h1>
+        <div role="alert" className="card !rounded-2xl text-center">
+          <p className="font-medium text-slate-900">No pudimos cargar tu suscripción.</p>
+          <button type="button" onClick={() => refetchPlan()} className="btn-secondary mt-4">
+            Reintentar
+          </button>
         </div>
       </div>
     );
@@ -170,7 +195,7 @@ const SubscriptionPage: React.FC = () => {
           <p className="text-sm font-medium text-slate-500">Plan Premium</p>
           <div className="mt-1 flex items-baseline gap-2">
             <span className="text-4xl font-bold tracking-tight text-slate-900">$ 39.999</span>
-            <span className="text-slate-500">ARS por mes</span>
+            <span className="text-slate-500">por mes</span>
           </div>
           <p className="mt-1 text-sm text-slate-500">o USD 30 por mes si pagás desde fuera de Argentina.</p>
 
@@ -223,6 +248,13 @@ const SubscriptionPage: React.FC = () => {
           <div className="space-y-3 border-t border-slate-100 px-6 py-5">
             <div className="skeleton h-5 w-full" />
             <div className="skeleton h-5 w-4/5" />
+          </div>
+        ) : recibosError && !recibos ? (
+          <div role="alert" className="border-t border-slate-100 px-6 py-10 text-center">
+            <p className="text-sm font-medium text-slate-900">No pudimos cargar tus comprobantes.</p>
+            <button type="button" onClick={() => refetchRecibos()} className="btn-secondary mt-4">
+              Reintentar
+            </button>
           </div>
         ) : !recibos || recibos.length === 0 ? (
           <div className="flex flex-col items-center border-t border-slate-100 px-6 py-10 text-center">

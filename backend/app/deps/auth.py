@@ -15,6 +15,14 @@ from app.models import Usuario
 settings = get_settings()
 security = HTTPBearer()
 
+CUENTA_INACTIVA = {
+    "error": "account_inactive",
+    "message": "Tu cuenta está desactivada. Escribinos a soporte@manny.com.ar.",
+}
+# Lo único que puede usar una cuenta desactivada: el frontend lee sus datos para
+# mostrarle la pantalla de cuenta suspendida.
+RUTAS_CUENTA_INACTIVA = {("GET", f"{settings.api_prefix}/auth/me")}
+
 
 def get_current_user(
     request: Request = None,  # Optional for middleware
@@ -42,5 +50,11 @@ def get_current_user(
     # Set user_id in request state for logging
     if request:
         request.state.user_id = str(user.id)
+
+    # Sin request no se sabe qué ruta es: se bloquea igual
+    if user.activo is False:
+        ruta = (request.method, request.url.path) if request else None
+        if ruta not in RUTAS_CUENTA_INACTIVA:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=CUENTA_INACTIVA)
 
     return user

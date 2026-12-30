@@ -2,12 +2,19 @@ import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { motion, AnimatePresence } from 'framer-motion';
-import { FileText, Users, Shield, Activity, Trash2, Ban, Check, Info, CreditCard, Crown, Clock, Sparkles, Calendar, AlertTriangle, CheckCircle, Settings, Key, FileDown, UserCog, Eye } from 'lucide-react';
+import { FileText, Users, Shield, Trash2, Ban, Check, Info, CreditCard, Crown, Clock, Sparkles, Calendar, AlertTriangle, CheckCircle, Settings, Key, Eye } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { adminService, UserWithRole, Role, AdminStats } from '../services/admin';
 import { plansService } from '../services/plans';
 import { formatDateToDDMMYYYY } from '../utils/dateFormat';
+import { etiquetaPlan } from '../utils/etiquetas';
+import { errorYaAvisado } from '../services/api';
+import { mensajeDeError } from '../utils/errores';
 import { confirmDialog } from '@/components/ConfirmDialog';
+
+const avisarError = (error: unknown, generico: string) => {
+  if (!errorYaAvisado(error)) toast.error(mensajeDeError(error, generico));
+};
 
 function formatUltimaConexion(iso: string | null): string {
   if (!iso) return 'Nunca';
@@ -25,7 +32,7 @@ function formatUltimaConexion(iso: string | null): string {
 
 export default function AdminPage() {
   const navigate = useNavigate();
-  const { isAdmin } = useAuth();
+  const { isAdmin, impersonate } = useAuth();
   const [users, setUsers] = useState<UserWithRole[]>([]);
   const [roles, setRoles] = useState<Role[]>([]);
   const [stats, setStats] = useState<AdminStats | null>(null);
@@ -48,7 +55,7 @@ export default function AdminPage() {
 
   useEffect(() => {
     if (!isAdmin) {
-      toast.error('No tienes permisos para acceder a esta página');
+      toast.error('No tenés permiso para entrar a esta página');
       navigate('/');
       return;
     }
@@ -66,8 +73,8 @@ export default function AdminPage() {
       setUsers(usersData);
       setRoles(rolesData);
       setStats(statsData);
-    } catch (error: any) {
-      toast.error('Error al cargar datos: ' + (error.response?.data?.detail || error.message));
+    } catch (error) {
+      avisarError(error, 'No pudimos cargar los datos. Probá de nuevo.');
     } finally {
       setLoading(false);
     }
@@ -83,14 +90,14 @@ export default function AdminPage() {
       setSelectedUser(null);
       setSelectedRole('');
       loadData();
-    } catch (error: any) {
-      toast.error('Error al asignar rol: ' + (error.response?.data?.detail || error.message));
+    } catch (error) {
+      avisarError(error, 'No pudimos asignar el rol. Probá de nuevo.');
     }
   };
 
   const handleToggleStatus = async (user: UserWithRole) => {
     if (user.username === 'admin') {
-      toast.error('No puedes desactivar al administrador principal');
+      toast.error('No podés desactivar al administrador principal');
       return;
     }
 
@@ -98,14 +105,14 @@ export default function AdminPage() {
       await adminService.updateUserStatus(user.id, !user.activo);
       toast.success(`Usuario ${user.activo ? 'desactivado' : 'activado'} exitosamente`);
       loadData();
-    } catch (error: any) {
-      toast.error('Error al cambiar estado: ' + (error.response?.data?.detail || error.message));
+    } catch (error) {
+      avisarError(error, 'No pudimos cambiar el estado. Probá de nuevo.');
     }
   };
 
   const handleDeleteUser = async (user: UserWithRole) => {
     if (user.username === 'admin') {
-      toast.error('No puedes eliminar al administrador principal');
+      toast.error('No podés eliminar al administrador principal');
       return;
     }
 
@@ -121,8 +128,8 @@ export default function AdminPage() {
       await adminService.deleteUser(user.id);
       toast.success(`Usuario ${user.username} eliminado exitosamente`);
       loadData();
-    } catch (error: any) {
-      toast.error('Error al eliminar usuario: ' + (error.response?.data?.detail || error.message));
+    } catch (error) {
+      avisarError(error, 'No pudimos eliminar el usuario. Probá de nuevo.');
     }
   };
 
@@ -146,8 +153,8 @@ export default function AdminPage() {
       }
       setPaymentUser(null);
       loadData();
-    } catch (error: any) {
-      toast.error('No se pudo registrar el pago: ' + (error.response?.data?.detail || error.message));
+    } catch (error) {
+      avisarError(error, 'No pudimos registrar el pago. Probá de nuevo.');
     } finally {
       setPaymentSaving(false);
     }
@@ -161,17 +168,15 @@ export default function AdminPage() {
         plan: selectedPlan as 'trial' | 'premium' | 'enterprise',
         dias_duracion: hasExpiration ? planDuration : undefined,
       });
-      toast.success(`Plan ${selectedPlan} asignado exitosamente a ${selectedUser.username}`);
+      toast.success(`Plan ${etiquetaPlan(selectedPlan)} asignado exitosamente a ${selectedUser.username}`);
       setShowPlanModal(false);
       setSelectedUser(null);
       setSelectedPlan('');
       setPlanDuration(undefined);
       setHasExpiration(false);
       loadData();
-    } catch (error: any) {
-      const errorMessage = error.response?.data?.detail || error.message || 'Error desconocido';
-      toast.error('Error al asignar plan: ' + errorMessage);
-      console.error('Error completo:', error);
+    } catch (error) {
+      avisarError(error, 'No pudimos asignar el plan. Probá de nuevo.');
     }
   };
 
@@ -189,44 +194,23 @@ export default function AdminPage() {
       setShowResetPasswordModal(false);
       setSelectedUser(null);
       setNewPassword('');
-    } catch (error: any) {
-      toast.error('Error al resetear contraseña: ' + (error.response?.data?.detail || error.message));
+    } catch (error) {
+      avisarError(error, 'No pudimos cambiar la contraseña. Probá de nuevo.');
     }
   };
 
   const handleImpersonateUser = async (user: UserWithRole) => {
     const confirmado = await confirmDialog({
       title: `¿Entrar como ${user.username}?`,
-      message: 'Vas a ver y usar la aplicación como si fueras este usuario. Para volver a tu cuenta de admin, cerrá sesión.',
+      message: 'Vas a ver y usar la aplicación como si fueras este usuario. Para volver a la tuya, tocá «Volver a mi cuenta» en la barra naranja de arriba.',
       confirmLabel: 'Entrar',
     });
     if (!confirmado) return;
 
     try {
-      // Guardar el token de admin actual
-      const adminToken = localStorage.getItem('token');
-      const adminUser = localStorage.getItem('user');
-      
-      if (adminToken && adminUser) {
-        sessionStorage.setItem('admin_token', adminToken);
-        sessionStorage.setItem('admin_user', adminUser);
-        sessionStorage.setItem('is_impersonating', 'true');
-        sessionStorage.setItem('impersonated_user_id', user.id.toString());
-      }
-
-      // Hacer login como el usuario
-      const response = await adminService.impersonateUser(user.id);
-      
-      // Guardar el token del usuario impersonado
-      localStorage.setItem('token', response.access_token);
-      localStorage.setItem('user', JSON.stringify(response.user));
-      
-      toast.success(`Ahora estás viendo la aplicación como ${user.username}`);
-      
-      // Recargar para aplicar cambios
-      window.location.href = '/operational/turnos';
-    } catch (error: any) {
-      toast.error('Error al acceder como usuario: ' + (error.response?.data?.detail || error.message));
+      await impersonate(user.id);
+    } catch (error) {
+      avisarError(error, 'No pudimos entrar como este usuario. Probá de nuevo.');
     }
   };
 
@@ -263,7 +247,7 @@ export default function AdminPage() {
         bg: 'bg-blue-100',
         text: 'text-blue-800',
         icon: <Clock className="w-4 h-4" />,
-        label: 'Trial',
+        label: 'Prueba gratis',
       };
     }
     return {
@@ -292,7 +276,7 @@ export default function AdminPage() {
           <h1 className="text-4xl font-bold text-white">
             Panel de Administración
           </h1>
-          <p className="mt-2 text-blue-100 text-lg">Gestiona usuarios, planes y permisos del sistema</p>
+          <p className="mt-2 text-blue-100 text-lg">Gestioná usuarios, planes y permisos del sistema</p>
         </div>
       </motion.div>
 
@@ -508,7 +492,7 @@ export default function AdminPage() {
                             {user.trial_expirado ? (
                               <span className="flex items-center gap-1">
                                 <AlertTriangle className="w-3 h-3" />
-                                Trial expirado
+                                Prueba vencida
                               </span>
                             ) : (
                               <span className="flex items-center gap-1">
@@ -576,7 +560,7 @@ export default function AdminPage() {
                       </div>
                     ) : (
                       <div className="flex flex-col items-start gap-1">
-                        <span className="text-xs text-gray-400 font-medium">N/A (Trial)</span>
+                        <span className="text-xs text-gray-400 font-medium">Prueba gratis</span>
                         <span className="text-xs text-gray-500">No requiere verificación</span>
                       </div>
                     )}
@@ -609,6 +593,7 @@ export default function AdminPage() {
                         }}
                         className="text-blue-600 hover:text-blue-900"
                         title="Cambiar rol"
+                        aria-label="Cambiar rol"
                       >
                         <Shield className="w-4 h-4" />
                       </button>
@@ -620,6 +605,7 @@ export default function AdminPage() {
                         }}
                         className="text-purple-600 hover:text-purple-900"
                         title="Asignar plan"
+                        aria-label="Asignar plan"
                       >
                         <CreditCard className="w-4 h-4" />
                       </button>
@@ -630,6 +616,7 @@ export default function AdminPage() {
                           onClick={() => setShowToolsMenu(showToolsMenu === user.id ? null : user.id)}
                           className="text-gray-600 hover:text-gray-900 p-1 hover:bg-gray-100 rounded"
                           title="Herramientas"
+                        aria-label="Herramientas"
                         >
                           <Settings className="w-4 h-4" />
                         </button>
@@ -663,8 +650,8 @@ export default function AdminPage() {
                                     const result = await adminService.clearImportHashes(user.id);
                                     toast.success(`${result.message}`);
                                     setShowToolsMenu(null);
-                                  } catch (error: any) {
-                                    toast.error(`Error: ${error.message}`);
+                                  } catch (error) {
+                                    avisarError(error, 'No pudimos hacer el cambio. Probá de nuevo.');
                                   }
                                 }}
                                 className="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-yellow-50 flex items-center gap-2"
@@ -683,6 +670,7 @@ export default function AdminPage() {
                           user.activo ? 'text-red-600 hover:text-red-900' : 'text-green-600 hover:text-green-900'
                         }`}
                         title={user.activo ? 'Desactivar' : 'Activar'}
+                        aria-label={user.activo ? 'Desactivar' : 'Activar'}
                         disabled={user.username === 'admin'}
                       >
                         {user.activo ? <Ban className="w-4 h-4" /> : <Check className="w-4 h-4" />}
@@ -691,6 +679,7 @@ export default function AdminPage() {
                         onClick={() => handleDeleteUser(user)}
                         className="text-red-600 hover:text-red-900"
                         title="Eliminar usuario"
+                        aria-label="Eliminar usuario"
                         disabled={user.username === 'admin'}
                       >
                         <Trash2 className="w-4 h-4" />
@@ -806,8 +795,8 @@ export default function AdminPage() {
                 onChange={(e) => setSelectedPlan(e.target.value)}
                 className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-transparent"
               >
-                <option value="">Selecciona un plan</option>
-                <option value="trial">Trial (Prueba gratuita)</option>
+                <option value="">Elegí un plan</option>
+                <option value="trial">Prueba gratis</option>
                 <option value="premium">Premium</option>
                 <option value="enterprise">Enterprise</option>
               </select>
@@ -845,7 +834,7 @@ export default function AdminPage() {
                     className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-transparent"
                   />
                   <p className="text-xs text-gray-500 mt-1">
-                    {planDuration ? `El plan expirará después de ${planDuration} días` : 'Ingrese la cantidad de días'}
+                    {planDuration ? `El plan expirará después de ${planDuration} días` : 'Ingresá la cantidad de días'}
                   </p>
                 </div>
               )}
@@ -856,7 +845,7 @@ export default function AdminPage() {
                 {selectedPlan === 'trial' && (
                   <span className="flex items-center gap-2">
                     <Clock className="w-4 h-4" />
-                    Trial: Acceso limitado por tiempo
+                    Prueba gratis: acceso limitado por tiempo
                   </span>
                 )}
                 {selectedPlan === 'premium' && (
@@ -874,7 +863,7 @@ export default function AdminPage() {
                 {!selectedPlan && (
                   <span className="flex items-center gap-2">
                     <Info className="w-4 h-4" />
-                    Selecciona un plan para ver detalles
+                    Elegí un plan para ver los detalles
                   </span>
                 )}
               </p>

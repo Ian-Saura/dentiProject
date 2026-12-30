@@ -1,10 +1,13 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { X, User, Mail, Phone, Calendar, CreditCard, Building2, Save } from 'lucide-react';
+import { X, User, Mail, Phone, Calendar, CreditCard, Building2, Save, MapPin, Hash } from 'lucide-react';
 import { useMutation, useQueryClient } from 'react-query';
 import { pacientesService } from '../services';
+import { mostrarErrorDeApi, PacienteCambios } from '../services/pacientes';
+import { Paciente } from '../types';
 import toast from 'react-hot-toast';
 import { dateInputToISO, isoToDateInput } from '../utils/dateUtils';
+import { hoyLocalISO } from '../utils/fechas';
 
 interface PacienteForm {
   nombre: string;
@@ -14,6 +17,9 @@ interface PacienteForm {
   telefono?: string;
   fecha_nacimiento?: string;
   obra_social?: string;
+  numero_afiliado?: string;
+  direccion?: string;
+  contacto_emergencia?: string;
   alergias?: string;
   medicamentos_actuales?: string;
   observaciones_medicas?: string;
@@ -27,6 +33,40 @@ interface AddPacienteModalProps {
   editingPatientId?: number;
 }
 
+const FORM_VACIO: Required<PacienteForm> = {
+  nombre: '',
+  apellido: '',
+  dni: '',
+  email: '',
+  telefono: '',
+  fecha_nacimiento: '',
+  obra_social: '',
+  numero_afiliado: '',
+  direccion: '',
+  contacto_emergencia: '',
+  alergias: '',
+  medicamentos_actuales: '',
+  observaciones_medicas: ''
+};
+
+const CAMPOS = Object.keys(FORM_VACIO) as (keyof PacienteForm)[];
+
+const SIN_TOCAR = { nombre: false, apellido: false, dni: false };
+
+// Los mismos límites que valida el backend.
+const MAX_TELEFONO = 20;
+const EMAIL_COMPLETO = /^[^\s@]+@[^\s@.]+(\.[^\s@.]+)*\.[^\s@.]{2,}$/;
+
+// La API manda null en los datos vacíos; los campos del formulario necesitan texto.
+const armarFormulario = (datos?: Partial<PacienteForm>): Required<PacienteForm> => {
+  const form = { ...FORM_VACIO };
+  CAMPOS.forEach((campo) => {
+    form[campo] = datos?.[campo] ?? '';
+  });
+  form.fecha_nacimiento = isoToDateInput(form.fecha_nacimiento);
+  return form;
+};
+
 const AddPacienteModal: React.FC<AddPacienteModalProps> = ({
   isOpen,
   onClose,
@@ -36,42 +76,25 @@ const AddPacienteModal: React.FC<AddPacienteModalProps> = ({
 }) => {
   const queryClient = useQueryClient();
   
-  const [formData, setFormData] = useState<PacienteForm>({
-    nombre: '',
-    apellido: '',
-    dni: '',
-    email: '',
-    telefono: '',
-    fecha_nacimiento: '',
-    obra_social: '',
-    alergias: '',
-    medicamentos_actuales: '',
-    observaciones_medicas: ''
-  });
+  const [formData, setFormData] = useState<Required<PacienteForm>>(FORM_VACIO);
+  // Los datos con los que se abrió el formulario: al editar se manda solo lo que cambió.
+  const originalRef = useRef<Required<PacienteForm>>(FORM_VACIO);
 
-  const [touched, setTouched] = useState({
-    nombre: false,
-    apellido: false,
-    dni: false
-  });
+  const [touched, setTouched] = useState(SIN_TOCAR);
 
-  // Track whether initial data has been loaded to avoid resetting on parent re-renders.
-  // initialData is an inline object whose reference changes every render, so we
-  // compare by editingPatientId instead to run only when a different patient is loaded.
-  const [loadedPatientId, setLoadedPatientId] = useState<number | null | undefined>(null);
-
+  // El modal queda montado cuando se cierra, así que los datos se cargan cada vez que se abre.
+  // Mientras está abierto no se vuelven a cargar: initialData es un objeto nuevo en cada render
+  // y pisaría lo que se está escribiendo.
+  const estabaAbierto = useRef(false);
   useEffect(() => {
-    if (initialData && editingPatientId !== loadedPatientId) {
-      setFormData(prev => ({
-        ...prev,
-        ...initialData,
-        fecha_nacimiento: isoToDateInput(initialData.fecha_nacimiento) || initialData.fecha_nacimiento || ''
-      }));
-      setLoadedPatientId(editingPatientId);
-    } else if (!initialData && !editingPatientId && loadedPatientId !== null) {
-      setLoadedPatientId(null);
+    if (isOpen && !estabaAbierto.current) {
+      const inicial = armarFormulario(initialData);
+      originalRef.current = inicial;
+      setFormData(inicial);
+      setTouched(SIN_TOCAR);
     }
-  }, [initialData, editingPatientId, loadedPatientId]);
+    estabaAbierto.current = isOpen;
+  }, [isOpen, initialData]);
 
   const createMutation = useMutation(pacientesService.createPaciente, {
     onSuccess: (data) => {
@@ -82,16 +105,24 @@ const AddPacienteModal: React.FC<AddPacienteModalProps> = ({
       }
       handleClose();
     },
-    onError: (error: any) => {
-      toast.error(error.response?.data?.detail || 'Error al crear paciente');
-    }
+    onError: (error) => mostrarErrorDeApi(error, 'No se pudo crear el paciente')
   });
 
   const updateMutation = useMutation(
-    (data: { id: number; paciente: Partial<PacienteForm> }) =>
+    (data: { id: number; paciente: PacienteCambios }) =>
       pacientesService.updatePaciente(data.id, data.paciente),
     {
       onSuccess: (data) => {
+        // Dejar los datos nuevos a mano: si se vuelve a editar antes de que termine de
+        // actualizarse la lista, el formulario no puede abrir con los viejos.
+        if (queryClient.getQueryData(['paciente', data.id])) {
+          queryClient.setQueryData(['paciente', data.id], data);
+        }
+        const lista = queryClient.getQueryData<Paciente[]>('pacientes');
+        if (lista) {
+          queryClient.setQueryData('pacientes', lista.map((p) => (p.id === data.id ? data : p)));
+        }
+        queryClient.invalidateQueries(['paciente', data.id]);
         queryClient.invalidateQueries('pacientes');
         toast.success(`Paciente ${data.nombre} ${data.apellido} actualizado exitosamente`);
         if (onSuccess) {
@@ -99,9 +130,7 @@ const AddPacienteModal: React.FC<AddPacienteModalProps> = ({
         }
         handleClose();
       },
-      onError: (error: any) => {
-        toast.error(error.response?.data?.detail || 'Error al actualizar paciente');
-      }
+      onError: (error) => mostrarErrorDeApi(error, 'No se pudo actualizar el paciente')
     }
   );
 
@@ -131,55 +160,55 @@ const AddPacienteModal: React.FC<AddPacienteModalProps> = ({
       return;
     }
     
-    if (formData.dni.length < 7) {
+    if (formData.dni.trim().length < 7) {
       toast.error('El DNI debe tener al menos 7 caracteres', {
         duration: 4000
       });
       return;
     }
 
-    // Prepare data for submission.
-    // When updating, send null for cleared optional fields so the backend actually
-    // clears them (undefined is omitted from JSON and exclude_unset=True skips it).
-    // When creating, use undefined so the backend applies its own defaults.
-    const emptyVal = editingPatientId ? null : undefined;
-    const dataToSend = {
-      ...formData,
-      email: formData.email?.trim() === '' ? emptyVal : formData.email,
-      telefono: formData.telefono?.trim() === '' ? emptyVal : formData.telefono,
-      fecha_nacimiento: dateInputToISO(formData.fecha_nacimiento) ?? emptyVal,
-      obra_social: formData.obra_social?.trim() === '' ? emptyVal : formData.obra_social,
-      alergias: formData.alergias?.trim() === '' ? emptyVal : formData.alergias,
-      medicamentos_actuales: formData.medicamentos_actuales?.trim() === '' ? emptyVal : formData.medicamentos_actuales,
-      observaciones_medicas: formData.observaciones_medicas?.trim() === '' ? emptyVal : formData.observaciones_medicas,
-    };
+    if (formData.telefono.trim().length > MAX_TELEFONO) {
+      toast.error(`El teléfono puede tener hasta ${MAX_TELEFONO} caracteres`);
+      return;
+    }
+
+    const email = formData.email.trim();
+    if (email && email !== originalRef.current.email && !EMAIL_COMPLETO.test(email)) {
+      toast.error('Ingresá un email completo, por ejemplo juan@email.com');
+      return;
+    }
 
     if (editingPatientId) {
-      updateMutation.mutate({ id: editingPatientId, paciente: dataToSend });
+      // Null borra el dato en el backend; lo que no se manda queda como está.
+      const cambios: PacienteCambios = {};
+      CAMPOS.forEach((campo) => {
+        if (formData[campo] === originalRef.current[campo]) return;
+        const valor = formData[campo].trim();
+        cambios[campo] = campo === 'fecha_nacimiento' ? dateInputToISO(valor) ?? null : valor || null;
+      });
+      updateMutation.mutate({ id: editingPatientId, paciente: cambios });
     } else {
-      createMutation.mutate(dataToSend);
+      createMutation.mutate({
+        nombre: formData.nombre.trim(),
+        apellido: formData.apellido.trim(),
+        dni: formData.dni.trim(),
+        email: email || undefined,
+        telefono: formData.telefono.trim() || undefined,
+        fecha_nacimiento: dateInputToISO(formData.fecha_nacimiento),
+        obra_social: formData.obra_social.trim() || undefined,
+        numero_afiliado: formData.numero_afiliado.trim() || undefined,
+        direccion: formData.direccion.trim() || undefined,
+        contacto_emergencia: formData.contacto_emergencia.trim() || undefined,
+        alergias: formData.alergias.trim() || undefined,
+        medicamentos_actuales: formData.medicamentos_actuales.trim() || undefined,
+        observaciones_medicas: formData.observaciones_medicas.trim() || undefined
+      });
     }
   };
 
   const handleClose = () => {
-    setFormData({
-      nombre: '',
-      apellido: '',
-      dni: '',
-      email: '',
-      telefono: '',
-      fecha_nacimiento: '',
-      obra_social: '',
-      alergias: '',
-      medicamentos_actuales: '',
-      observaciones_medicas: ''
-    });
-    setTouched({
-      nombre: false,
-      apellido: false,
-      dni: false
-    });
-    setLoadedPatientId(null);
+    setFormData(FORM_VACIO);
+    setTouched(SIN_TOCAR);
     onClose();
   };
 
@@ -205,7 +234,7 @@ const AddPacienteModal: React.FC<AddPacienteModalProps> = ({
                   {editingPatientId ? 'Editar Paciente' : 'Nuevo Paciente'}
                 </h2>
                 <p className="text-xs sm:text-sm opacity-90 hidden xs:block">
-                  {editingPatientId ? 'Modifica los datos del paciente' : 'Complete los datos del paciente'}
+                  {editingPatientId ? 'Modificá los datos del paciente' : 'Completá los datos del paciente'}
                 </p>
               </div>
             </div>
@@ -213,13 +242,14 @@ const AddPacienteModal: React.FC<AddPacienteModalProps> = ({
               onClick={handleClose}
               className="p-1.5 sm:p-2 hover:bg-white/20 rounded-lg transition-colors"
               type="button"
+              aria-label="Cerrar"
             >
               <X className="w-5 h-5 sm:w-6 sm:h-6" />
             </button>
           </div>
 
           {/* Form */}
-          <form onSubmit={handleSubmit} className="p-4 sm:p-6 space-y-3 sm:space-y-4">
+          <form noValidate onSubmit={handleSubmit} className="p-4 sm:p-6 space-y-3 sm:space-y-4">
             {/* Nombre y Apellido */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
               <div>
@@ -233,6 +263,7 @@ const AddPacienteModal: React.FC<AddPacienteModalProps> = ({
                   onChange={(e) => setFormData({ ...formData, nombre: e.target.value })}
                   className="w-full px-3 py-2 sm:px-4 sm:py-3 text-sm sm:text-base border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-dental-500 focus:border-transparent"
                   placeholder="Juan"
+                  maxLength={100}
                   required
                 />
               </div>
@@ -247,6 +278,7 @@ const AddPacienteModal: React.FC<AddPacienteModalProps> = ({
                   onChange={(e) => setFormData({ ...formData, apellido: e.target.value })}
                   className="w-full px-3 py-2 sm:px-4 sm:py-3 text-sm sm:text-base border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-dental-500 focus:border-transparent"
                   placeholder="Pérez"
+                  maxLength={100}
                   required
                 />
               </div>
@@ -258,7 +290,7 @@ const AddPacienteModal: React.FC<AddPacienteModalProps> = ({
                 <CreditCard className="w-4 h-4" />
                 DNI * 
                 {formData.dni?.startsWith('CSV-') && (
-                  <span className="text-xs text-amber-600 font-medium">DNI temporal - actualízalo</span>
+                  <span className="text-xs text-amber-600 font-medium">DNI temporal - actualizalo</span>
                 )}
                 {editingPatientId && (
                   <span className="text-xs text-blue-600">editable</span>
@@ -313,6 +345,7 @@ const AddPacienteModal: React.FC<AddPacienteModalProps> = ({
                   onChange={(e) => setFormData({ ...formData, email: e.target.value })}
                   className="w-full px-3 py-2 sm:px-4 sm:py-3 text-sm sm:text-base border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-dental-500 focus:border-transparent"
                   placeholder="juan@email.com"
+                  maxLength={150}
                 />
               </div>
 
@@ -328,6 +361,11 @@ const AddPacienteModal: React.FC<AddPacienteModalProps> = ({
                   className="w-full px-3 py-2 sm:px-4 sm:py-3 text-sm sm:text-base border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-dental-500 focus:border-transparent"
                   placeholder="+54 9 11 1234-5678"
                 />
+                {formData.telefono.trim().length > MAX_TELEFONO && (
+                  <p className="text-xs text-red-600 mt-1 font-medium">
+                    El teléfono puede tener hasta {MAX_TELEFONO} caracteres
+                  </p>
+                )}
               </div>
             </div>
 
@@ -343,7 +381,7 @@ const AddPacienteModal: React.FC<AddPacienteModalProps> = ({
                   value={formData.fecha_nacimiento}
                   onChange={(e) => setFormData({ ...formData, fecha_nacimiento: e.target.value })}
                   min="1900-01-01"
-                  max={new Date().toISOString().split('T')[0]}
+                  max={hoyLocalISO()}
                   lang="es-AR"
                   className="w-full px-3 py-2 sm:px-4 sm:py-3 text-sm sm:text-base border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-dental-500 focus:border-transparent"
                 />
@@ -361,8 +399,58 @@ const AddPacienteModal: React.FC<AddPacienteModalProps> = ({
                   onChange={(e) => setFormData({ ...formData, obra_social: e.target.value })}
                   className="w-full px-3 py-2 sm:px-4 sm:py-3 text-sm sm:text-base border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-dental-500 focus:border-transparent"
                   placeholder="OSDE, Swiss Medical, etc."
+                  maxLength={100}
                 />
               </div>
+            </div>
+
+            {/* Número de afiliado y Dirección */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1 flex items-center gap-2">
+                  <Hash className="w-4 h-4" />
+                  Número de afiliado <span className="text-gray-500 text-xs font-normal">(opcional)</span>
+                </label>
+                <input
+                  type="text"
+                  value={formData.numero_afiliado}
+                  onChange={(e) => setFormData({ ...formData, numero_afiliado: e.target.value })}
+                  className="w-full px-3 py-2 sm:px-4 sm:py-3 text-sm sm:text-base border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-dental-500 focus:border-transparent"
+                  placeholder="Ej: 123456789/01"
+                  maxLength={50}
+                />
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1 flex items-center gap-2">
+                  <MapPin className="w-4 h-4" />
+                  Dirección <span className="text-gray-500 text-xs font-normal">(opcional)</span>
+                </label>
+                <input
+                  type="text"
+                  value={formData.direccion}
+                  onChange={(e) => setFormData({ ...formData, direccion: e.target.value })}
+                  className="w-full px-3 py-2 sm:px-4 sm:py-3 text-sm sm:text-base border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-dental-500 focus:border-transparent"
+                  placeholder="Ej: Av. Corrientes 1234, CABA"
+                  maxLength={500}
+                />
+              </div>
+            </div>
+
+            {/* Contacto de emergencia */}
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1 flex items-center gap-2">
+                <Phone className="w-4 h-4" />
+                Contacto de emergencia <span className="text-gray-500 text-xs font-normal">(opcional)</span>
+              </label>
+              <input
+                type="text"
+                value={formData.contacto_emergencia}
+                onChange={(e) => setFormData({ ...formData, contacto_emergencia: e.target.value })}
+                className="w-full px-3 py-2 sm:px-4 sm:py-3 text-sm sm:text-base border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-dental-500 focus:border-transparent"
+                placeholder="Ej: María Pérez (madre) 11 2345-6789"
+                maxLength={200}
+              />
             </div>
 
             {/* Información Médica */}
@@ -381,6 +469,7 @@ const AddPacienteModal: React.FC<AddPacienteModalProps> = ({
                     onChange={(e) => setFormData({ ...formData, alergias: e.target.value })}
                     className="w-full px-3 py-2 text-sm border border-red-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-red-500 focus:border-transparent resize-none"
                     placeholder="Ej: Penicilina, látex, anestesia local..."
+                    maxLength={1000}
                     rows={2}
                   />
                 </div>
@@ -394,6 +483,7 @@ const AddPacienteModal: React.FC<AddPacienteModalProps> = ({
                     onChange={(e) => setFormData({ ...formData, medicamentos_actuales: e.target.value })}
                     className="w-full px-3 py-2 text-sm border border-red-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-red-500 focus:border-transparent resize-none"
                     placeholder="Ej: Aspirina 100mg diaria, Enalapril 10mg..."
+                    maxLength={1000}
                     rows={2}
                   />
                 </div>
@@ -407,6 +497,7 @@ const AddPacienteModal: React.FC<AddPacienteModalProps> = ({
                     onChange={(e) => setFormData({ ...formData, observaciones_medicas: e.target.value })}
                     className="w-full px-3 py-2 text-sm border border-red-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-red-500 focus:border-transparent resize-none"
                     placeholder="Ej: Hipertensión controlada, antecedentes de..."
+                    maxLength={1000}
                     rows={2}
                   />
                 </div>
@@ -419,7 +510,7 @@ const AddPacienteModal: React.FC<AddPacienteModalProps> = ({
                 <strong>Campos obligatorios:</strong> Solo Nombre, Apellido y DNI son requeridos.
               </p>
               <p className="text-xs sm:text-sm text-blue-800">
-                <strong>DNI:</strong> Será usado como identificador único. Asegúrate de ingresarlo correctamente para evitar duplicados.
+                <strong>DNI:</strong> Será usado como identificador único. Asegurate de ingresarlo correctamente para evitar duplicados.
               </p>
             </div>
 
@@ -463,19 +554,3 @@ const AddPacienteModal: React.FC<AddPacienteModalProps> = ({
 };
 
 export default AddPacienteModal;
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-

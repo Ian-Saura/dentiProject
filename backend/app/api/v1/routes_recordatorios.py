@@ -72,6 +72,14 @@ def enviar_recordatorio(
         location=request.location
     )
     
+    if result.get("skipped"):
+        return {
+            "success": False,
+            "skipped": True,
+            "message": f"No se envió el recordatorio: {result['message']}",
+            "details": result
+        }
+    
     if not result.get("success"):
         raise HTTPException(
             status_code=500,
@@ -80,6 +88,7 @@ def enviar_recordatorio(
     
     return {
         "success": True,
+        "skipped": False,
         "message": "Recordatorio enviado correctamente",
         "details": result
     }
@@ -149,6 +158,14 @@ def enviar_confirmacion(
         metodo=request.metodo
     )
     
+    if result.get("skipped"):
+        return {
+            "success": False,
+            "skipped": True,
+            "message": f"No se envió la confirmación: {result['message']}",
+            "details": result
+        }
+    
     if not result.get("success"):
         raise HTTPException(
             status_code=500,
@@ -157,6 +174,7 @@ def enviar_confirmacion(
     
     return {
         "success": True,
+        "skipped": False,
         "message": "Confirmación enviada correctamente",
         "details": result
     }
@@ -191,12 +209,13 @@ def get_turnos_pendientes_recordatorio(
         }
         
         # Add patient info
-        if turno.paciente:
+        paciente = turno.paciente_propio
+        if paciente:
             turno_info["paciente"] = {
-                "id": turno.paciente.id,
-                "nombre": turno.paciente.nombre,
-                "apellido": turno.paciente.apellido,
-                "telefono": turno.paciente.telefono
+                "id": paciente.id,
+                "nombre": paciente.nombre,
+                "apellido": paciente.apellido,
+                "telefono": paciente.telefono
             }
         else:
             turno_info["paciente"] = {

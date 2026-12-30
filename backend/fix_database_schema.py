@@ -1,6 +1,7 @@
 """
 Migration script to add missing columns to usuarios table
 """
+import os
 import psycopg2
 from psycopg2 import sql
 
@@ -10,7 +11,7 @@ DB_CONFIG = {
     'port': 5432,
     'database': 'consultorio_db',
     'user': 'denti_user',
-    'password': 'denti_pass'
+    'password': os.environ['POSTGRES_PASSWORD']
 }
 
 def add_missing_columns():

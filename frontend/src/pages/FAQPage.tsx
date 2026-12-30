@@ -6,7 +6,6 @@ import {
   HelpCircle,
   ChevronDown,
   ArrowLeft,
-  Home,
   Mail,
 } from 'lucide-react';
 
@@ -330,6 +329,8 @@ const FAQPage: React.FC = () => {
                         className="bg-white rounded-2xl shadow-md hover:shadow-xl transition-all overflow-hidden border border-gray-100"
                       >
                         <button
+                          type="button"
+                          aria-expanded={isOpen}
                           onClick={() => setOpenFaqIndex(isOpen ? null : globalIndex)}
                           className="w-full px-6 py-5 flex items-start justify-between text-left hover:bg-gray-50 transition-colors"
                         >
@@ -344,6 +345,7 @@ const FAQPage: React.FC = () => {
                         </button>
                         <motion.div
                           initial={false}
+                          aria-hidden={!isOpen}
                           animate={{ height: isOpen ? 'auto' : 0 }}
                           transition={{ duration: 0.3 }}
                           className="overflow-hidden"
@@ -416,7 +418,7 @@ const FAQPage: React.FC = () => {
           </div>
           <div className="mt-6 pt-6 border-t border-gray-700">
             <p className="text-gray-400 text-sm mb-3">
-              ¿Tenés alguna pregunta que no está aquí?
+              ¿Tenés alguna pregunta que no está acá?
             </p>
             <div className="flex flex-col sm:flex-row items-center justify-center gap-3 text-sm">
               <a 
@@ -437,7 +439,7 @@ const FAQPage: React.FC = () => {
             </div>
           </div>
           <div className="mt-6 text-gray-500 text-xs">
-            © 2025 Manny. Todos los derechos reservados.
+            © {new Date().getFullYear()} Manny. Todos los derechos reservados.
           </div>
         </div>
       </footer>

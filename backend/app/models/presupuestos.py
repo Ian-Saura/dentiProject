@@ -4,7 +4,7 @@ import enum
 from datetime import date, datetime
 from typing import List, Optional
 
-from sqlalchemy import DECIMAL, Date, DateTime, ForeignKey, Integer, String, Text
+from sqlalchemy import DECIMAL, Date, DateTime, ForeignKey, Index, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
@@ -28,6 +28,11 @@ class CategoriaPresupuestoItem(str, enum.Enum):
 
 class Presupuesto(Base):
     __tablename__ = "presupuestos"
+    __table_args__ = (
+        Index("idx_presupuestos_usuario", "usuario_id"),
+        Index("idx_presupuestos_paciente", "paciente_id"),
+        Index("idx_presupuestos_consulta", "consulta_id"),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     usuario_id: Mapped[int] = mapped_column(Integer, ForeignKey("usuarios.id", ondelete="CASCADE"), nullable=False)
@@ -60,6 +65,7 @@ class Presupuesto(Base):
 
 class PresupuestoItem(Base):
     __tablename__ = "presupuesto_items"
+    __table_args__ = (Index("idx_presupuesto_items_presupuesto", "presupuesto_id"),)
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     presupuesto_id: Mapped[int] = mapped_column(

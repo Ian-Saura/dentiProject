@@ -65,11 +65,22 @@ def extraer_monto_numerico(monto_str):
         return 0
 
 
+def _fecha_razonable(fecha):
+    # Textos como "1/1" se interpretan como el año 1
+    if not 1900 <= fecha.year <= 2100:
+        raise ValueError("Fecha inválida")
+    return fecha.isoformat()
+
+
 def normalizar_fecha_flexible(fecha_valor):
-    """Normaliza fechas de múltiples formatos"""
+    """Normaliza fechas de múltiples formatos.
+
+    Lanza ValueError si no se entiende: inventar la fecha de hoy cargaba
+    ingresos en un día equivocado sin avisar.
+    """
     try:
         if pd.isna(fecha_valor):
-            return datetime.now().isoformat()
+            raise ValueError("Fecha vacía")
 
         fecha_str = str(fecha_valor).strip()
 
@@ -85,21 +96,19 @@ def normalizar_fecha_flexible(fecha_valor):
         for formato in formatos_fecha:
             try:
                 fecha_parsed = datetime.strptime(fecha_str, formato)
-                return fecha_parsed.isoformat()
             except ValueError:
                 continue
+            return _fecha_razonable(fecha_parsed)
 
-        try:
-            fecha_pandas = pd.to_datetime(fecha_str, dayfirst=True, errors='coerce')
-            if not pd.isna(fecha_pandas):
-                return fecha_pandas.isoformat()
-        except:
-            pass
+        fecha_pandas = pd.to_datetime(fecha_str, dayfirst=True, errors='coerce')
+        if pd.isna(fecha_pandas):
+            raise ValueError("Fecha inválida")
+        return _fecha_razonable(fecha_pandas)
 
-        return datetime.now().isoformat()
-
-    except Exception:
-        return datetime.now().isoformat()
+    except ValueError:
+        raise
+    except Exception as e:
+        raise ValueError("Fecha inválida") from e
 
 
 def normalizar_medio_pago(medio_pago):

@@ -2,17 +2,31 @@
 
 echo "🔐 Recreating admin user with backend's password hasher..."
 
-ssh -p 5661 root@66.97.44.23 << 'ENDSSH'
+if [ -z "$ADMIN_PASSWORD" ]; then
+    read -rsp "Nueva contraseña para el usuario admin: " ADMIN_PASSWORD
+    echo
+fi
+if [ ${#ADMIN_PASSWORD} -lt 8 ]; then
+    echo "La contraseña debe tener al menos 8 caracteres" >&2
+    exit 1
+fi
+
+# La contraseña viaja por la entrada estándar de ssh, no como argumento visible en los procesos.
+{
+printf 'export ADMIN_PASSWORD=%q\n' "$ADMIN_PASSWORD"
+cat << 'ENDSSH'
 cd /root/dentiproject
 
-docker exec -i denti_backend python3 << 'EOPY'
+docker exec -i -e ADMIN_PASSWORD denti_backend python3 << 'EOPY'
+import os
 import sys
 sys.path.insert(0, '/app')
 
+from app.core.config import get_settings
 from app.core.security import get_password_hash, verify_password
 import psycopg2
 
-password = "admin"
+password = os.environ["ADMIN_PASSWORD"]
 
 print("🔐 Hashing password using backend's method...")
 try:
@@ -34,12 +48,7 @@ except Exception as e:
 
 print("\n📊 Connecting to database...")
 try:
-    conn = psycopg2.connect(
-        host="denti_postgres",
-        database="consultorio_db",
-        user="denti_user",
-        password="denti_pass"
-    )
+    conn = psycopg2.connect(get_settings().sync_database_url)
     cur = conn.cursor()
     
     # Check if admin exists
@@ -75,7 +84,7 @@ try:
     print("")
     print("👤 Login credentials:")
     print("   Username: admin")
-    print("   Password: admin")
+    print("   Password: la que ingresaste")
     print("")
     
 except Exception as e:
@@ -86,6 +95,7 @@ except Exception as e:
 EOPY
 
 ENDSSH
+} | ssh -p 5661 root@66.97.44.23
 
 echo ""
 echo "✅ Done! Try logging in now at https://manny.com.ar"

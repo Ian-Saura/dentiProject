@@ -35,12 +35,15 @@ const TrialExpiredModal: React.FC<TrialExpiredModalProps> = ({
           animate={{ scale: 1, opacity: 1, y: 0 }}
           exit={{ scale: 0.9, opacity: 0, y: 20 }}
           transition={{ type: "spring", damping: 25, stiffness: 300 }}
-          className="bg-white rounded-3xl shadow-2xl max-w-2xl w-full overflow-hidden border border-gray-100"
+          className="bg-white rounded-3xl shadow-2xl relative max-w-2xl w-full max-h-[90vh] overflow-y-auto border border-gray-100"
         >
         {/* Close button */}
         {!isExpired && onClose && (
           <button
+            type="button"
             onClick={onClose}
+            aria-label="Cerrar"
+            title="Cerrar"
             className="absolute top-4 right-4 z-10 p-2 bg-white/20 hover:bg-white/30 rounded-full backdrop-blur-sm transition-colors"
           >
             <X className="w-5 h-5 text-white" />
@@ -67,16 +70,16 @@ const TrialExpiredModal: React.FC<TrialExpiredModalProps> = ({
                 </motion.div>
                 
                 <h2 className="text-3xl font-bold mb-2">
-                  {isExpired ? 'Período de Prueba Expirado' : '¡Actualiza a Premium!'}
+                  {isExpired ? 'Tu prueba gratuita terminó' : '¡Actualizá a Premium!'}
                 </h2>
                 
                 {diasRestantes !== undefined && diasRestantes >= 0 ? (
                   <p className="text-lg opacity-90">
-                    Te quedan <span className="font-bold text-2xl">{diasRestantes}</span> {diasRestantes === 1 ? 'día' : 'días'} de prueba
+                    {diasRestantes === 1 ? 'Te queda' : 'Te quedan'} <span className="font-bold text-2xl">{diasRestantes}</span> {diasRestantes === 1 ? 'día' : 'días'} de prueba
                   </p>
                 ) : (
                   <p className="text-lg opacity-90">
-                    Desbloquea todo el potencial de Manny App
+                    Desbloqueá todo el potencial de Manny App
                   </p>
                 )}
               </div>
@@ -97,17 +100,17 @@ const TrialExpiredModal: React.FC<TrialExpiredModalProps> = ({
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             {[
               { text: 'Acceso ilimitado a todas las funcionalidades' },
-              { text: 'Reportes y analytics avanzados' },
+              { text: 'Reportes y métricas avanzadas' },
               { text: 'Soporte prioritario 24/7' },
               { text: 'Sin límites de consultas y pacientes' },
               { text: 'Calculadora de precios inteligente' },
-              { text: 'Dashboard de rentabilidad en tiempo real' },
+              { text: 'Panel de rentabilidad en tiempo real' },
             ].map((feature, index) => (
               <motion.div
                 key={index}
                 initial={{ opacity: 0, x: -20 }}
                 animate={{ opacity: 1, x: 0 }}
-                transition={{ delay: index * 0.1 }}
+                transition={{ delay: index * 0.03 }}
                 className="flex items-start gap-3 p-3 bg-gradient-to-br from-blue-50 to-purple-50 rounded-xl border border-blue-100/50"
               >
                 <Check className="h-5 w-5 text-blue-600 flex-shrink-0 mt-0.5" />
@@ -123,14 +126,14 @@ const TrialExpiredModal: React.FC<TrialExpiredModalProps> = ({
               <h3 className="text-2xl font-bold">Plan Premium</h3>
             </div>
             <p className="text-blue-100 mb-4">Gestión profesional para tu consultorio dental</p>
-            <div className="text-4xl font-bold mb-1">Contáctanos</div>
+            <div className="text-4xl font-bold mb-1">Escribinos</div>
             <p className="text-sm text-blue-100">para conocer precios y promociones</p>
           </div>
 
           {/* Contact Methods */}
           <div className="space-y-3">
             <h3 className="font-bold text-gray-900 text-center text-lg mb-4">
-              Elige cómo contactarnos
+              Elegí cómo contactarnos
             </h3>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               <motion.a
@@ -184,7 +187,7 @@ const TrialExpiredModal: React.FC<TrialExpiredModalProps> = ({
               onClick={onClose}
               className="w-full py-3 text-gray-600 font-medium hover:text-gray-800 transition-colors"
             >
-              Lo pensaré más tarde
+              Lo decido más tarde
             </button>
           </div>
         )}

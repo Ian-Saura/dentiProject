@@ -1,9 +1,13 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useMutation, useQueryClient } from 'react-query';
 import { Upload, FileText, CheckCircle, AlertCircle, X, Download, Sparkles, Zap } from 'lucide-react';
 import { importService } from '@/services';
+import type { ResultadoImportacion } from '@/services/import';
 import LoadingSpinner from '@/components/LoadingSpinner';
 import AnimatedCard from '@/components/AnimatedCard';
+import { confirmDialog } from '@/components/ConfirmDialog';
+import { mensajeDeError } from '@/utils/errores';
+import { formatPesos } from '@/utils/dinero';
 import { motion } from 'framer-motion';
 import toast from 'react-hot-toast';
 
@@ -15,14 +19,118 @@ interface ColumnMapping {
   col_medio_pago?: string;
 }
 
-interface ImportResult {
-  migrados: number;
-  errores: number;
-  total_ars: number;
-  duplicados?: number;
-  message?: string;
-  error?: string; // Error message if import failed
+interface ImportError {
+  mensaje: string;
+  /** true si no sabemos cómo terminó: el servidor puede seguir importando. */
+  incierto: boolean;
 }
+
+const TAMANO_MAXIMO = 10 * 1024 * 1024; // El mismo límite que el backend
+const FILAS_VISTA_PREVIA = 5;
+
+/** Separador según el encabezado: `;` si lo usa (Excel en español), si no `,`. */
+const detectarSeparador = (texto: string): string => {
+  let comas = 0;
+  let puntosYComa = 0;
+  let entreComillas = false;
+  for (const c of texto) {
+    if (c === '"') entreComillas = !entreComillas;
+    else if (entreComillas) continue;
+    else if (c === ',') comas++;
+    else if (c === ';') puntosYComa++;
+    else if ((c === '\n' || c === '\r') && (comas || puntosYComa)) break;
+  }
+  return puntosYComa > 0 && puntosYComa >= comas ? ';' : ',';
+};
+
+/**
+ * Lee un CSV respetando comillas: dentro de un campo entre comillas puede haber
+ * separadores, saltos de línea y comillas escapadas (""). Saltea las filas vacías
+ * y corta al llegar a `maxFilas`.
+ */
+const parsearCSV = (texto: string, separador: string, maxFilas: number): string[][] => {
+  const filas: string[][] = [];
+  let fila: string[] = [];
+  let campo = '';
+  let entreComillas = false;
+
+  const cerrarFila = () => {
+    fila.push(campo.trim());
+    if (fila.some((celda) => celda !== '')) filas.push(fila);
+    fila = [];
+    campo = '';
+  };
+
+  for (let i = 0; i < texto.length && filas.length < maxFilas; i++) {
+    const c = texto[i];
+    if (entreComillas) {
+      if (c !== '"') campo += c;
+      else if (texto[i + 1] === '"') {
+        campo += '"';
+        i++;
+      } else entreComillas = false;
+    } else if (c === '"' && campo.trim() === '') {
+      entreComillas = true;
+      campo = '';
+    } else if (c === separador) {
+      fila.push(campo.trim());
+      campo = '';
+    } else if (c === '\n' || c === '\r') {
+      cerrarFila();
+    } else {
+      campo += c;
+    }
+  }
+  if (filas.length < maxFilas) cerrarFila();
+
+  return filas;
+};
+
+/** Encabezado y primeras filas del archivo. */
+const leerVistaPrevia = (contenido: string): string[][] => {
+  const texto = contenido.replace(/^\uFEFF/, '');
+  const separador = detectarSeparador(texto);
+  const [encabezado = [], ...filas] = parsearCSV(texto, separador, FILAS_VISTA_PREVIA + 1);
+  return [
+    encabezado,
+    // Algunos programas ponen la fila entera entre comillas; el backend también la acepta así
+    ...filas.map((fila) =>
+      fila.length === 1 && encabezado.length > 1 ? parsearCSV(fila[0], separador, 1)[0] ?? fila : fila
+    ),
+  ];
+};
+
+/** Texto del archivo: UTF-8 o, si no lo es, el formato que usa Excel en Windows. */
+const leerTexto = async (file: File): Promise<string> => {
+  const datos = await file.arrayBuffer();
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(datos);
+  } catch {
+    return new TextDecoder('windows-1252').decode(datos);
+  }
+};
+
+const interpretarError = (error: any): ImportError => {
+  const status = error?.response?.status;
+  // Sin respuesta, o cortado por el proxy: el servidor pudo haber recibido el archivo y seguir trabajando
+  if (!status || status === 502 || status === 504) {
+    return {
+      mensaje:
+        'Se cortó la espera antes de recibir la respuesta. La importación puede seguir en curso: esperá unos minutos y revisá en Prestaciones si ya se cargaron los datos antes de volver a subir el mismo archivo.',
+      incierto: true,
+    };
+  }
+  if (status === 413) {
+    return {
+      mensaje: mensajeDeError(error, 'El archivo es demasiado grande. Dividilo en partes más chicas y probá de nuevo.'),
+      incierto: false,
+    };
+  }
+  return {
+    mensaje: mensajeDeError(error, 'No pudimos importar el archivo. Revisá el formato y probá de nuevo.'),
+    incierto: false,
+  };
+};
 
 const ImportPage: React.FC = () => {
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
@@ -34,10 +142,11 @@ const ImportPage: React.FC = () => {
     col_fecha: '',
     col_medio_pago: ''
   });
-  const [importResult, setImportResult] = useState<ImportResult | null>(null);
+  const [importResult, setImportResult] = useState<ResultadoImportacion | null>(null);
+  const [importError, setImportError] = useState<ImportError | null>(null);
+  const [arrastrando, setArrastrando] = useState(false);
   const [showPreview, setShowPreview] = useState(false);
-  const [csvPreview, setCsvPreview] = useState<any[]>([]);
-  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [csvPreview, setCsvPreview] = useState<string[][]>([]);
   const queryClient = useQueryClient();
 
   const importMutation = useMutation(
@@ -45,14 +154,17 @@ const ImportPage: React.FC = () => {
       importService.importCSV(data.file, data.mapping),
     {
       onSuccess: (result) => {
-        setImportResult(result);
         if (result.error) {
-          toast.error(result.error);
+          const mensaje = typeof result.error === 'string' ? result.error : 'No pudimos importar el archivo.';
+          setImportError({ mensaje, incierto: false });
+          toast.error(mensaje);
         } else {
-          const msg = result.migrados > 0 
-            ? `Importación exitosa: ${result.migrados} consultas migradas` 
-            : 'No se importaron nuevas consultas';
-          toast.success(msg);
+          setImportResult(result);
+          if (result.migrados > 0) {
+            toast.success(`Listo: se importaron ${result.migrados} prestaciones`);
+          } else {
+            toast('No se importaron prestaciones nuevas');
+          }
           // Invalidate ALL queries to refresh dashboard data
           queryClient.invalidateQueries('consultas');
           queryClient.invalidateQueries('analytics-resumen');
@@ -63,76 +175,105 @@ const ImportPage: React.FC = () => {
         }
       },
       onError: (error: any) => {
-        toast.error(`Error en la importación: ${error.message}`);
-        setImportResult({
-          migrados: 0,
-          errores: 0,
-          total_ars: 0,
-          error: error.message
-        });
+        const detalle = interpretarError(error);
+        setImportError(detalle);
+        // Los errores de sesión, de servidor y de red ya los avisa el interceptor de axios
+        const status = error?.response?.status;
+        if (status && status < 500 && status !== 401 && status !== 403) {
+          toast.error(detalle.mensaje);
+        }
       }
     }
   );
 
-  const handleFileSelect = (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    if (!file) return;
-    
-    // Check file extension
+  // Si el archivo se suelta fuera del recuadro, el navegador lo abriría y se perdería la pantalla
+  useEffect(() => {
+    const evitarApertura = (event: DragEvent) => event.preventDefault();
+    window.addEventListener('dragover', evitarApertura);
+    window.addEventListener('drop', evitarApertura);
+    return () => {
+      window.removeEventListener('dragover', evitarApertura);
+      window.removeEventListener('drop', evitarApertura);
+    };
+  }, []);
+
+  const cargarArchivo = async (file: File) => {
     const fileName = file.name.toLowerCase();
     if (fileName.endsWith('.xlsx') || fileName.endsWith('.xls')) {
-      toast.error('Archivo Excel detectado. Por favor convierte tu archivo a CSV primero.');
+      toast.error('Es un archivo de Excel. Guardalo como CSV y volvé a subirlo.');
       toast('En Excel: Archivo → Guardar como → CSV (delimitado por comas)', { duration: 5000 });
       return;
     }
-    
-    if (file.type === 'text/csv' || fileName.endsWith('.csv')) {
+    if (!fileName.endsWith('.csv')) {
+      toast.error('Ese archivo no es un CSV. Elegí uno que termine en .csv');
+      return;
+    }
+    if (file.size > TAMANO_MAXIMO) {
+      toast.error('El archivo pesa más de 10 MB. Dividilo en partes más chicas y subilas de a una.');
+      return;
+    }
+
+    try {
+      const [encabezado, ...filas] = leerVistaPrevia(await leerTexto(file));
+      const headers = [...new Set(encabezado.filter(Boolean))];
+      if (headers.length < 3) {
+        toast.error('No encontramos las columnas de paciente, tratamiento y monto. Revisá que la primera fila tenga los títulos.');
+        return;
+      }
+      if (filas.length === 0) {
+        toast.error('El archivo solo tiene los títulos: no hay filas para importar.');
+        return;
+      }
+
       setSelectedFile(file);
       setImportResult(null);
-      
-      // Read CSV to extract columns
-      const reader = new FileReader();
-      reader.onload = (e) => {
-        try {
-          const text = e.target?.result as string;
-          const lines = text.split('\n');
-          if (lines.length > 0) {
-            // Handle both comma and semicolon delimiters
-            const firstLine = lines[0];
-            const delimiter = firstLine.includes(';') ? ';' : ',';
-            const headers = firstLine.split(delimiter).map(h => h.trim().replace(/"/g, ''));
-            setCsvColumns(headers);
-            
-            // Set default mappings if columns match common patterns
-            const mapping: ColumnMapping = {
-              col_paciente: findColumn(headers, ['paciente', 'patient', 'nombre', 'name']),
-              col_tratamiento: findColumn(headers, ['tratamiento', 'treatment', 'servicio', 'service', 'prestacion']),
-              col_monto: findColumn(headers, ['monto', 'amount', 'precio', 'price', 'total', 'importe']),
-              col_fecha: findColumn(headers, ['fecha', 'date']),
-              col_medio_pago: findColumn(headers, ['medio', 'pago', 'payment', 'metodo', 'forma_pago'])
-            };
-            setColumnMapping(mapping);
-            
-            // Generate preview
-            const previewLines = lines.slice(0, 6); // Header + 5 rows
-            const preview = previewLines.map(line => 
-              line.split(delimiter).map(cell => cell.trim().replace(/"/g, ''))
-            );
-            setCsvPreview(preview);
-            
-            toast.success(`Archivo cargado: ${headers.length} columnas detectadas`);
-          }
-        } catch (error) {
-          console.error('Error al leer CSV:', error);
-          toast.error('Error al leer el archivo. Verifica que sea un CSV válido.');
-        }
-      };
-      reader.onerror = () => {
-        toast.error('Error al leer el archivo');
-      };
-      reader.readAsText(file, 'UTF-8');
-    } else {
-      toast.error('Por favor selecciona un archivo CSV válido (.csv)');
+      setImportError(null);
+      setCsvColumns(headers);
+      setCsvPreview([encabezado, ...filas]);
+
+      // Set default mappings if columns match common patterns
+      setColumnMapping({
+        col_paciente: findColumn(headers, ['paciente', 'patient', 'nombre', 'name']),
+        col_tratamiento: findColumn(headers, ['tratamiento', 'treatment', 'servicio', 'service', 'prestacion', 'prestación']),
+        col_monto: findColumn(headers, ['monto', 'amount', 'precio', 'price', 'total', 'importe']),
+        col_fecha: findColumn(headers, ['fecha', 'date']),
+        col_medio_pago: findColumn(headers, ['medio', 'pago', 'payment', 'metodo', 'método', 'forma_pago'])
+      });
+
+      toast.success(`Archivo cargado: ${headers.length} columnas detectadas`);
+    } catch {
+      toast.error('No pudimos leer el archivo. Revisá que sea un CSV válido.');
+    }
+  };
+
+  const handleFileSelect = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    // Permite volver a elegir el mismo archivo después de corregirlo
+    event.target.value = '';
+    if (file) cargarArchivo(file);
+  };
+
+  const handleDragOver = (event: React.DragEvent) => {
+    event.preventDefault();
+    if (importMutation.isLoading) return;
+    event.dataTransfer.dropEffect = 'copy';
+    setArrastrando(true);
+  };
+
+  const handleDragLeave = (event: React.DragEvent) => {
+    // Pasar por encima del texto o del ícono del recuadro también dispara dragleave
+    if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setArrastrando(false);
+  };
+
+  const handleDrop = (event: React.DragEvent) => {
+    event.preventDefault();
+    setArrastrando(false);
+    if (importMutation.isLoading) return;
+    const files = event.dataTransfer.files;
+    if (files.length > 1) {
+      toast.error('Subí un solo archivo por vez.');
+    } else if (files.length === 1) {
+      cargarArchivo(files[0]);
     }
   };
 
@@ -144,9 +285,11 @@ const ImportPage: React.FC = () => {
     return '';
   };
 
-  const handleImport = () => {
+  const handleImport = async () => {
+    if (importMutation.isLoading) return;
+
     if (!selectedFile) {
-      toast.error('Selecciona un archivo CSV');
+      toast.error('Elegí un archivo CSV');
       return;
     }
 
@@ -155,6 +298,18 @@ const ImportPage: React.FC = () => {
       return;
     }
 
+    if (
+      importError?.incierto &&
+      !(await confirmDialog({
+        title: '¿Volver a importar el mismo archivo?',
+        message: 'La importación anterior puede seguir en curso. Antes de repetirla, revisá en Prestaciones si los datos ya se cargaron.',
+        confirmLabel: 'Importar de nuevo',
+      }))
+    ) {
+      return;
+    }
+
+    setImportError(null);
     importMutation.mutate({ file: selectedFile, mapping: columnMapping });
   };
 
@@ -169,21 +324,20 @@ const ImportPage: React.FC = () => {
       col_medio_pago: ''
     });
     setImportResult(null);
+    setImportError(null);
     setShowPreview(false);
     setCsvPreview([]);
-    if (fileInputRef.current) {
-      fileInputRef.current.value = '';
-    }
   };
 
   const downloadTemplate = () => {
     const template = `Fecha,Paciente,Tratamiento,Monto Total,Medio de Pago
-01-03-2025,"Pérez, Juan",Consulta,"$30,000",EFECTIVO
-02-03-2025,"García, María",Limpieza,"$40,000",TRANSFERENCIA
-03-03-2025,"López, Carlos",Operatoria,"$60,000",TARJETA DE CREDITO
-04-03-2025,Ana Martínez,Endodoncia,"$80,000",TRANSFERENCIA`;
+01-03-2025,"Pérez, Juan",Consulta,"$30.000",EFECTIVO
+02-03-2025,"García, María",Limpieza,"$40.000",TRANSFERENCIA
+03-03-2025,"López, Carlos",Operatoria,"$60.000",TARJETA DE CREDITO
+04-03-2025,Ana Martínez,Endodoncia,"$80.000",TRANSFERENCIA`;
     
-    const blob = new Blob([template], { type: 'text/csv' });
+    // Con BOM, Excel reconoce las tildes
+    const blob = new Blob(['\uFEFF', template], { type: 'text/csv;charset=utf-8' });
     const url = window.URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -191,6 +345,8 @@ const ImportPage: React.FC = () => {
     a.click();
     window.URL.revokeObjectURL(url);
   };
+
+  const filasConError = importResult?.filas_con_error ?? [];
 
   return (
     <div className="space-y-6">
@@ -224,7 +380,7 @@ const ImportPage: React.FC = () => {
                 transition={{ delay: 0.3 }}
                 className="text-white/90 mt-1 text-lg"
               >
-                Migra datos con normalización automática inteligente
+                Subí tus prestaciones anteriores y las ordenamos automáticamente
               </motion.p>
             </div>
           </div>
@@ -249,7 +405,7 @@ const ImportPage: React.FC = () => {
             </div>
             <div>
               <h3 className="text-2xl font-bold gradient-text mb-2">
-                ¡Importa tus consultas fácilmente!
+                ¡Importá tus prestaciones fácilmente!
               </h3>
               <p className="text-gray-600 text-lg">
                 Subimos tu archivo CSV y lo procesamos automáticamente. Sin complicaciones.
@@ -270,7 +426,7 @@ const ImportPage: React.FC = () => {
             <ul className="space-y-3 text-gray-700">
               <li className="flex items-start gap-2">
                 <span className="text-dental-500 font-bold mt-0.5">•</span>
-                <span><strong className="text-gray-900">Archivos:</strong> CSV (cualquier encoding)</span>
+                <span><strong className="text-gray-900">Archivos:</strong> CSV, hasta 10 MB</span>
               </li>
               <li className="flex items-start gap-2">
                 <span className="text-dental-500 font-bold mt-0.5">•</span>
@@ -278,11 +434,11 @@ const ImportPage: React.FC = () => {
               </li>
               <li className="flex items-start gap-2">
                 <span className="text-dental-500 font-bold mt-0.5">•</span>
-                <span><strong className="text-gray-900">Montos:</strong> $30,000 · 30000 · 30.000</span>
+                <span><strong className="text-gray-900">Montos:</strong> $30.000 · 30000 · 30.000,50</span>
               </li>
               <li className="flex items-start gap-2">
                 <span className="text-dental-500 font-bold mt-0.5">•</span>
-                <span><strong className="text-gray-900">Fechas:</strong> DD-MM-YYYY o DD/MM/YYYY</span>
+                <span><strong className="text-gray-900">Fechas:</strong> DD-MM-AAAA o DD/MM/AAAA</span>
               </li>
               <li className="flex items-start gap-2">
                 <span className="text-dental-500 font-bold mt-0.5">•</span>
@@ -334,7 +490,7 @@ const ImportPage: React.FC = () => {
                 ¡No te preocupes por el formato!
               </p>
               <p className="text-green-700">
-                Nuestro sistema detecta y corrige automáticamente los datos. Solo sube tu archivo y listo.
+                Nuestro sistema detecta y corrige automáticamente los datos. Subí tu archivo y listo.
               </p>
             </div>
           </div>
@@ -352,24 +508,34 @@ const ImportPage: React.FC = () => {
           <h3 className="text-2xl font-bold gradient-text">1️⃣ Seleccionar Archivo CSV</h3>
         </div>
         
-        <div className="border-2 border-dashed border-dental-300 rounded-2xl p-8 text-center bg-gradient-to-br from-blue-50 to-cyan-50 hover:from-blue-100 hover:to-cyan-100 transition-all">
+        <div
+          onDragEnter={handleDragOver}
+          onDragOver={handleDragOver}
+          onDragLeave={handleDragLeave}
+          onDrop={handleDrop}
+          className={`relative border-2 border-dashed rounded-2xl p-8 text-center bg-gradient-to-br transition-all focus-within:ring-4 focus-within:ring-primary-500/30 ${
+            arrastrando
+              ? 'border-dental-600 from-blue-100 to-cyan-100 ring-4 ring-dental-500/30'
+              : 'border-dental-300 from-blue-50 to-cyan-50 hover:from-blue-100 hover:to-cyan-100'
+          }`}
+        >
           <input
-            ref={fileInputRef}
             type="file"
             accept=".csv"
             onChange={handleFileSelect}
-            className="hidden"
+            disabled={importMutation.isLoading}
+            className="sr-only"
             id="csv-upload"
           />
-          <label htmlFor="csv-upload" className="cursor-pointer">
+          <label htmlFor="csv-upload" className={importMutation.isLoading ? 'cursor-not-allowed' : 'cursor-pointer'}>
             <FileText className="h-12 w-12 text-gray-400 mx-auto mb-4" />
             <p className="text-lg font-medium text-gray-900 mb-2">
-              {selectedFile ? selectedFile.name : 'Seleccionar archivo CSV'}
+              {arrastrando ? 'Soltá el archivo acá' : selectedFile ? selectedFile.name : 'Elegir archivo CSV'}
             </p>
             <p className="text-gray-600">
               {selectedFile ? 
-                `Archivo cargado (${(selectedFile.size / 1024).toFixed(1)} KB)` :
-                'Arrastra y suelta tu archivo CSV aquí, o haz clic para seleccionar'
+                `Archivo cargado (${(selectedFile.size / 1024).toLocaleString('es-AR', { maximumFractionDigits: 1 })} KB)` :
+                'Arrastrá y soltá tu archivo CSV acá, o hacé clic para elegirlo (hasta 10 MB)'
               }
             </p>
           </label>
@@ -382,8 +548,10 @@ const ImportPage: React.FC = () => {
               <span>Archivo cargado correctamente</span>
             </div>
             <button
+              type="button"
               onClick={resetImport}
-              className="text-red-600 hover:text-red-800 flex items-center space-x-1"
+              disabled={importMutation.isLoading}
+              className="text-red-600 hover:text-red-800 flex items-center space-x-1 disabled:opacity-50"
             >
               <X className="h-4 w-4" />
               <span>Limpiar</span>
@@ -401,20 +569,21 @@ const ImportPage: React.FC = () => {
             <div className="bg-gradient-to-br from-purple-500 to-pink-600 p-3 rounded-xl shadow-lg">
               <Sparkles className="h-6 w-6 text-white" />
             </div>
-            <h3 className="text-2xl font-bold gradient-text">2️⃣ Mapear Columnas</h3>
+            <h3 className="text-2xl font-bold gradient-text">2️⃣ Indicar qué es cada columna</h3>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
+              <label htmlFor="col_paciente" className="block text-sm font-medium text-gray-700 mb-2">
                 Paciente * <span className="text-red-500">obligatorio</span>
               </label>
               <select
+                id="col_paciente"
                 value={columnMapping.col_paciente}
                 onChange={(e) => setColumnMapping({...columnMapping, col_paciente: e.target.value})}
                 className="form-input"
                 required
               >
-                <option value="">Seleccionar columna...</option>
+                <option value="">Elegí una columna...</option>
                 {csvColumns.map(col => (
                   <option key={col} value={col}>{col}</option>
                 ))}
@@ -422,16 +591,17 @@ const ImportPage: React.FC = () => {
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
+              <label htmlFor="col_tratamiento" className="block text-sm font-medium text-gray-700 mb-2">
                 Tratamiento * <span className="text-red-500">obligatorio</span>
               </label>
               <select
+                id="col_tratamiento"
                 value={columnMapping.col_tratamiento}
                 onChange={(e) => setColumnMapping({...columnMapping, col_tratamiento: e.target.value})}
                 className="form-input"
                 required
               >
-                <option value="">Seleccionar columna...</option>
+                <option value="">Elegí una columna...</option>
                 {csvColumns.map(col => (
                   <option key={col} value={col}>{col}</option>
                 ))}
@@ -439,16 +609,17 @@ const ImportPage: React.FC = () => {
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
+              <label htmlFor="col_monto" className="block text-sm font-medium text-gray-700 mb-2">
                 Monto * <span className="text-red-500">obligatorio</span>
               </label>
               <select
+                id="col_monto"
                 value={columnMapping.col_monto}
                 onChange={(e) => setColumnMapping({...columnMapping, col_monto: e.target.value})}
                 className="form-input"
                 required
               >
-                <option value="">Seleccionar columna...</option>
+                <option value="">Elegí una columna...</option>
                 {csvColumns.map(col => (
                   <option key={col} value={col}>{col}</option>
                 ))}
@@ -456,15 +627,16 @@ const ImportPage: React.FC = () => {
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
+              <label htmlFor="col_fecha" className="block text-sm font-medium text-gray-700 mb-2">
                 Fecha <span className="text-gray-500">opcional</span>
               </label>
               <select
+                id="col_fecha"
                 value={columnMapping.col_fecha || ''}
                 onChange={(e) => setColumnMapping({...columnMapping, col_fecha: e.target.value})}
                 className="form-input"
               >
-                <option value="">Seleccionar columna...</option>
+                <option value="">Elegí una columna...</option>
                 {csvColumns.map(col => (
                   <option key={col} value={col}>{col}</option>
                 ))}
@@ -472,15 +644,16 @@ const ImportPage: React.FC = () => {
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
+              <label htmlFor="col_medio_pago" className="block text-sm font-medium text-gray-700 mb-2">
                 Medio de Pago <span className="text-gray-500">opcional</span>
               </label>
               <select
+                id="col_medio_pago"
                 value={columnMapping.col_medio_pago || ''}
                 onChange={(e) => setColumnMapping({...columnMapping, col_medio_pago: e.target.value})}
                 className="form-input"
               >
-                <option value="">Seleccionar columna...</option>
+                <option value="">Elegí una columna...</option>
                 {csvColumns.map(col => (
                   <option key={col} value={col}>{col}</option>
                 ))}
@@ -515,15 +688,15 @@ const ImportPage: React.FC = () => {
             <table className="table text-sm">
               <thead>
                 <tr>
-                  {csvPreview[0]?.map((header: string, index: number) => (
+                  {csvPreview[0]?.map((header, index) => (
                     <th key={index} className="text-xs">{header}</th>
                   ))}
                 </tr>
               </thead>
               <tbody>
-                {csvPreview.slice(1).map((row: string[], rowIndex: number) => (
+                {csvPreview.slice(1).map((row, rowIndex) => (
                   <tr key={rowIndex}>
-                    {row.map((cell: string, cellIndex: number) => (
+                    {row.map((cell, cellIndex) => (
                       <td key={cellIndex} className="text-xs">{cell}</td>
                     ))}
                   </tr>
@@ -545,22 +718,23 @@ const ImportPage: React.FC = () => {
               </div>
               <h3 className="text-2xl font-bold gradient-text">3️⃣ Ejecutar Importación</h3>
             </div>
-          <div className="flex items-center justify-between">
+          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
             <div className="text-sm text-gray-600 space-y-1">
               <p>• Se normalizarán automáticamente nombres, tratamientos y montos</p>
               <p>• Los datos se validarán antes de la importación</p>
               <p>• Se mostrarán estadísticas detalladas del proceso</p>
-              <p className="text-blue-600 font-medium">Los pacientes nuevos recibirán un DNI temporal (formato CSV-xxxxx) que puedes actualizar después</p>
+              <p className="text-blue-600 font-medium">Los pacientes nuevos recibirán un DNI temporal (formato CSV-xxxxx) que podés actualizar después</p>
             </div>
             <button
+              type="button"
               onClick={handleImport}
-              disabled={importMutation.isLoading || !columnMapping.col_paciente || !columnMapping.col_tratamiento || !columnMapping.col_monto}
+              disabled={importMutation.isLoading || !!importResult || !columnMapping.col_paciente || !columnMapping.col_tratamiento || !columnMapping.col_monto}
               className="btn-primary flex items-center space-x-2 disabled:opacity-50"
             >
               {importMutation.isLoading ? (
                 <>
                   <LoadingSpinner size="sm" />
-                  <span>Importando...</span>
+                  <span>Importando…</span>
                 </>
               ) : (
                 <>
@@ -570,31 +744,52 @@ const ImportPage: React.FC = () => {
               )}
             </button>
           </div>
+          {importMutation.isLoading && (
+            <p role="status" className="mt-4 text-sm text-blue-700 bg-blue-50 border border-blue-200 rounded-lg px-3 py-2">
+              Estamos importando tu archivo. Puede tardar unos minutos si es grande: no cierres esta página.
+            </p>
+          )}
+          </div>
+        </AnimatedCard>
+      )}
+
+      {/* Import Error */}
+      {importError && (
+        <AnimatedCard>
+          <div
+            role="alert"
+            className={`glass rounded-2xl shadow-soft p-6 border-2 ${importError.incierto ? 'bg-amber-50 border-amber-300' : 'bg-red-50 border-red-300'}`}
+          >
+            <div className="flex items-start space-x-3">
+              <AlertCircle className={`h-8 w-8 flex-shrink-0 ${importError.incierto ? 'text-amber-600' : 'text-red-600'}`} />
+              <div>
+                <h3 className={`text-lg font-semibold ${importError.incierto ? 'text-amber-900' : 'text-red-900'}`}>
+                  {importError.incierto ? 'No sabemos si la importación terminó' : 'No se pudo importar'}
+                </h3>
+                <p className={importError.incierto ? 'text-amber-800' : 'text-red-700'}>{importError.mensaje}</p>
+              </div>
+            </div>
           </div>
         </AnimatedCard>
       )}
 
       {/* Import Results */}
       {importResult && (
-        <AnimatedCard delay={0.6}>
-        <div className={`glass rounded-2xl shadow-soft p-6 border-2 ${importResult.error ? 'bg-red-50 border-red-300' : 'bg-green-50 border-green-300'}`}>
+        <AnimatedCard>
+        <div className="glass rounded-2xl shadow-soft p-6 border-2 bg-green-50 border-green-300">
           <div className="flex items-center space-x-3 mb-4">
-            {importResult.error ? (
-              <AlertCircle className="h-8 w-8 text-red-600" />
-            ) : (
-              <CheckCircle className="h-8 w-8 text-green-600" />
-            )}
+            <CheckCircle className="h-8 w-8 text-green-600" />
             <div>
-              <h3 className={`text-lg font-semibold ${importResult.error ? 'text-red-900' : 'text-green-900'}`}>
-                {importResult.error ? 'Error en la Importación' : 'Importación Completada'}
-              </h3>
-              <p className={`${importResult.error ? 'text-red-700' : 'text-green-700'}`}>
-                {importResult.message || importResult.error}
+              <h3 className="text-lg font-semibold text-green-900">Importación completada</h3>
+              <p className="text-green-700">
+                {importResult.message ||
+                  (importResult.migrados > 0
+                    ? 'Tus prestaciones ya están cargadas.'
+                    : 'No había prestaciones nuevas para cargar.')}
               </p>
             </div>
           </div>
 
-          {!importResult.error && (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mt-6">
               <motion.div
                 whileHover={{ y: -2 }}
@@ -602,7 +797,7 @@ const ImportPage: React.FC = () => {
               >
                 <div className="absolute top-0 right-0 w-24 h-24 bg-white/10 rounded-full -mr-8 -mt-8 blur-xl"></div>
                 <div className="relative z-10">
-                  <div className="text-xs font-medium text-white/80 mb-1">Consultas Migradas</div>
+                  <div className="text-xs font-medium text-white/80 mb-1">Prestaciones importadas</div>
                   <div className="text-4xl font-bold">{importResult.migrados}</div>
                 </div>
               </motion.div>
@@ -626,7 +821,7 @@ const ImportPage: React.FC = () => {
               >
                 <div className="absolute top-0 right-0 w-24 h-24 bg-white/10 rounded-full -mr-8 -mt-8 blur-xl"></div>
                 <div className="relative z-10">
-                  <div className="text-xs font-medium text-white/80 mb-1">Errores</div>
+                  <div className="text-xs font-medium text-white/80 mb-1">Filas con error</div>
                   <div className="text-4xl font-bold">{importResult.errores}</div>
                 </div>
               </motion.div>
@@ -637,10 +832,29 @@ const ImportPage: React.FC = () => {
               >
                 <div className="absolute top-0 right-0 w-24 h-24 bg-white/10 rounded-full -mr-8 -mt-8 blur-xl"></div>
                 <div className="relative z-10">
-                  <div className="text-xs font-medium text-white/80 mb-1">Total ARS Importado</div>
-                  <div className="text-2xl font-bold">${importResult.total_ars.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
+                  <div className="text-xs font-medium text-white/80 mb-1">Total importado</div>
+                  <div className="text-2xl font-bold">{formatPesos(importResult.total_ars)}</div>
                 </div>
               </motion.div>
+            </div>
+
+          {filasConError.length > 0 && (
+            <div className="mt-6 bg-white rounded-xl border border-orange-200 p-4">
+              <h4 className="font-semibold text-gray-900">Filas que no se importaron</h4>
+              <p className="text-sm text-gray-600 mt-1">
+                {importResult.errores > filasConError.length
+                  ? `Te mostramos las primeras ${filasConError.length} de ${importResult.errores}. `
+                  : ''}
+                Corregilas y volvé a subir un archivo solo con esas filas.
+              </p>
+              <ul className="mt-3 max-h-64 overflow-y-auto divide-y divide-gray-100 text-sm" tabIndex={0} aria-label="Filas que no se importaron">
+                {filasConError.map(({ fila, motivo }, index) => (
+                  <li key={index} className="py-2 flex gap-3">
+                    <span className="font-medium text-gray-900 whitespace-nowrap">Fila {fila}</span>
+                    <span className="text-gray-700">{motivo}</span>
+                  </li>
+                ))}
+              </ul>
             </div>
           )}
 

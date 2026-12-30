@@ -1,4 +1,7 @@
-import api from './api';
+import { toast } from 'react-hot-toast';
+import api, { errorYaAvisado } from './api';
+import { mensajeDeError } from '../utils/errores';
+import { hoyLocalISO, parseFechaLocal } from '../utils/fechas';
 import {
   Turno,
   TurnoCreate,
@@ -10,6 +13,66 @@ import {
   LinkTurnoResponse,
   EstadisticasTurnos,
 } from '../types/turnos';
+
+// ==================== Ayudas compartidas por las pantallas de turnos ====================
+
+/** Muestra el error de un pedido, salvo que el interceptor de api.ts ya lo haya avisado. */
+export const avisarError = (error: any, generico: string): void => {
+  if (errorYaAvisado(error) || error?.response?.status === 401) return;
+  toast.error(mensajeDeError(error, generico));
+};
+
+/** 'HH:MM' o 'HH:MM:SS' a minutos desde las 00:00. */
+export const aMinutos = (hora: string): number => {
+  const [h, m] = hora.split(':').map(Number);
+  return h * 60 + m;
+};
+
+const aHora = (minutos: number): string =>
+  `${String(Math.floor(minutos / 60)).padStart(2, '0')}:${String(minutos % 60).padStart(2, '0')}`;
+
+/** Un turno cancelado o al que el paciente no vino deja libre el horario. */
+export const ocupaHorario = (turno: Turno): boolean =>
+  turno.estado !== 'cancelado' && turno.estado !== 'no_asistio';
+
+/**
+ * Horarios de un día para agendar desde el consultorio, según la configuración y los turnos ya dados.
+ * No usa /disponibilidad/slots: ese endpoint es para las reservas de pacientes y no devuelve nada si
+ * las reservas están apagadas o la duración no está entre las permitidas.
+ */
+export const horariosDelDia = (
+  fecha: string,
+  duracion: number,
+  configuracion: ConfiguracionTurnos,
+  turnos: Turno[]
+): { hora: string; ocupado: boolean }[] => {
+  const dia = parseFechaLocal(fecha);
+  if (!dia || configuracion.dias_bloqueados?.includes(fecha)) return [];
+
+  // En la configuración la semana empieza el lunes (0); en Date, el domingo (0).
+  const propios = configuracion.horarios_atencion?.[String((dia.getDay() + 6) % 7)];
+  const bloques = propios?.length
+    ? propios
+    : [{ inicio: configuracion.hora_inicio_dia || '08:00', fin: configuracion.hora_fin_dia || '20:00' }];
+
+  const ahora = new Date();
+  const desde = fecha === hoyLocalISO() ? ahora.getHours() * 60 + ahora.getMinutes() : -1;
+  const ocupados = turnos
+    .filter((t) => t.fecha === fecha && ocupaHorario(t))
+    .map((t) => ({ inicio: aMinutos(t.hora_inicio), fin: aMinutos(t.hora_inicio) + t.duracion_minutos }));
+
+  const horarios = new Map<number, boolean>();
+  for (const bloque of bloques) {
+    const fin = aMinutos(bloque.fin);
+    for (let inicio = aMinutos(bloque.inicio); inicio + duracion <= fin; inicio += Math.min(30, duracion)) {
+      if (inicio <= desde) continue;
+      horarios.set(inicio, ocupados.some((o) => o.inicio < inicio + duracion && o.fin > inicio));
+    }
+  }
+  return [...horarios.entries()]
+    .sort(([a], [b]) => a - b)
+    .map(([inicio, ocupado]) => ({ hora: aHora(inicio), ocupado }));
+};
 
 // ==================== Gestión de Turnos (Profesional) ====================
 
@@ -32,7 +95,8 @@ export const getTurno = async (id: number): Promise<Turno> => {
 };
 
 export const createTurno = async (turno: TurnoCreate): Promise<Turno> => {
-  const response = await api.post('/turnos', turno);
+  // Con barra final: el backend solo acepta el POST en /turnos/ (sin barra responde 405).
+  const response = await api.post('/turnos/', turno);
   return response.data;
 };
 

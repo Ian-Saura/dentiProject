@@ -5,6 +5,10 @@ from pydantic import Field
 from pydantic_settings import BaseSettings
 
 
+# Solo para desarrollo local: en producción la app no arranca con esta clave.
+JWT_CLAVE_DE_DESARROLLO = "super-secret-key"
+
+
 class Settings(BaseSettings):
     app_name: str = Field(default="denti-backend")
     api_prefix: str = Field(default="/v1")
@@ -18,7 +22,9 @@ class Settings(BaseSettings):
         alias="SYNC_DATABASE_URL",
     )
 
-    jwt_secret_key: str = Field(default="super-secret-key", alias="JWT_SECRET_KEY")
+    environment: str = Field(default="development", alias="ENVIRONMENT")
+
+    jwt_secret_key: str = Field(default=JWT_CLAVE_DE_DESARROLLO, alias="JWT_SECRET_KEY")
     jwt_algorithm: str = Field(default="HS256")
     access_token_expire_minutes: int = Field(default=60)
 
@@ -40,7 +46,14 @@ class Settings(BaseSettings):
 
     log_level: str = Field(default="INFO")
 
-    cors_origins: Optional[str] = Field(default="*", alias="CORS_ORIGINS")
+    # Sin CORS_ORIGINS solo se aceptan el sitio público y los puertos de desarrollo local.
+    cors_origins: Optional[str] = Field(
+        default=(
+            "https://www.manny.com.ar,https://manny.com.ar,"
+            "http://localhost,http://localhost:3000,http://localhost:5173"
+        ),
+        alias="CORS_ORIGINS",
+    )
 
     # Twilio Configuration
     twilio_account_sid: str = Field(
@@ -91,10 +104,23 @@ class Settings(BaseSettings):
             return []
         return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
 
+    def es_produccion(self) -> bool:
+        return self.environment.strip().lower() in ("production", "prod")
+
+    def verificar_clave_jwt(self) -> None:
+        """Con la clave de desarrollo (que está en el código) cualquiera puede fabricar tokens."""
+        clave = self.jwt_secret_key.strip()
+        if self.es_produccion() and (not clave or clave == JWT_CLAVE_DE_DESARROLLO):
+            raise RuntimeError(
+                "Falta configurar JWT_SECRET_KEY: en producción la app no arranca sin una clave propia."
+            )
+
     def to_dict(self) -> Dict[str, Any]:
         return self.model_dump()
 
 
 @lru_cache
 def get_settings() -> Settings:
-    return Settings()
+    settings = Settings()
+    settings.verificar_clave_jwt()
+    return settings

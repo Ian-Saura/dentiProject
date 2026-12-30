@@ -5,6 +5,7 @@ import { motion } from 'framer-motion';
 import { Calendar, Users, FileText, Clock, Plus, Zap, TrendingUp, Wallet } from 'lucide-react';
 import { turnosService, consultasService, pacientesService, pagosService } from '@/services';
 import { plansService } from '../services/plans';
+import { hoyLocalISO } from '@/utils/fechas';
 import LoadingSpinner from '@/components/LoadingSpinner';
 import UpgradeBanner from '../components/UpgradeBanner';
 
@@ -12,7 +13,7 @@ const OperationalDashboard: React.FC = () => {
   const navigate = useNavigate();
 
   // Fetch today's appointments
-  const today = new Date().toISOString().split('T')[0];
+  const today = hoyLocalISO();
   const { data: turnosToday, isLoading: loadingTurnos } = useQuery(
     ['turnos-today', today],
     () => turnosService.getTurnos({
@@ -91,7 +92,7 @@ const OperationalDashboard: React.FC = () => {
   return (
     <div className="space-y-6">
       {/* Upgrade Banner - Only show if on trial */}
-      {planStatus?.plan === 'trial' && planStatus?.dias_restantes !== undefined && planStatus.dias_restantes >= 0 && (
+      {planStatus?.plan === 'trial' && planStatus.dias_restantes !== null && planStatus.dias_restantes >= 0 && (
         <UpgradeBanner 
           diasRestantes={planStatus.dias_restantes} 
           onUpgrade={handleUpgrade}
@@ -358,7 +359,7 @@ const OperationalDashboard: React.FC = () => {
             <p className="text-cyan-800 text-sm">
               El modo operativo está diseñado para el uso diario. 
               Para ver análisis financieros, reportes y configuraciones avanzadas, 
-              cambia al <strong>Modo Analítico</strong> desde el menú lateral.
+              cambiá al <strong>Modo Analítico</strong> desde el menú lateral.
             </p>
           </div>
         </div>

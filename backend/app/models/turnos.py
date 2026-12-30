@@ -82,7 +82,17 @@ class Turno(Base):
     @property
     def dni_paciente(self) -> Optional[str]:
         """Obtiene el DNI del paciente relacionado si existe"""
-        return self.paciente.dni if self.paciente else None
+        return self.paciente_propio.dni if self.paciente_propio else None
+
+    @property
+    def paciente_propio(self) -> Optional["Paciente"]:
+        """Paciente vinculado, solo si es del mismo profesional.
+
+        Puede haber turnos viejos vinculados al paciente de otro profesional: sus datos no se muestran.
+        """
+        if self.paciente and self.paciente.usuario_id == self.usuario_id:
+            return self.paciente
+        return None
 
 
 class ConfiguracionTurnos(Base):

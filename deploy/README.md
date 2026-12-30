@@ -139,6 +139,72 @@ El servidor está configurado con:
 - ✅ **Docker** - Aplicación aislada en contenedores
 - ✅ **Usuario separado** - La app no corre como root
 
+### Puertos internos
+
+El backend (8000), el frontend (3000) y PostgreSQL (5432) solo se pueden abrir desde el propio servidor; desde afuera se entra por Nginx (80/443). Para conectar un cliente de base de datos desde tu máquina hace falta un túnel SSH:
+
+```bash
+ssh -p PUERTO -L 5433:127.0.0.1:5432 usuario@IP_DEL_SERVIDOR
+# y conectar el cliente a localhost, puerto 5433
+```
+
+## 🔁 Rotación de secretos
+
+La contraseña root del VPS, la clave JWT y la contraseña de PostgreSQL estuvieron escritas en archivos de este repositorio, que es público. **Siguen en el historial de git aunque ya no estén en los archivos, así que hay que considerarlas comprometidas y cambiarlas.** Lo mismo vale para todo lo que haya estado en el `.env` de la raíz o en `backend/env.docker` cuando se versionaban: token de Twilio y secreto de Google OAuth (se regeneran en la consola de cada servicio).
+
+Dónde va cada valor (ninguno de estos archivos se sube a git):
+
+| Valor | Archivo |
+|---|---|
+| Acceso SSH al VPS | `deploy/deploy.env` en tu máquina (copiar `deploy.env.example`) |
+| `POSTGRES_PASSWORD`, `JWT_SECRET_KEY`, Twilio, SMTP | `.env` junto a `docker-compose.yml` en el servidor (`/root/dentiproject/.env`; ver `.env.example`) |
+| Google OAuth | `backend/env.docker` en tu máquina (se copia dentro de la imagen) |
+
+En `backend/env.docker` ya no hacen falta `DATABASE_URL`, `SYNC_DATABASE_URL` ni `JWT_SECRET_KEY`: los define compose.
+
+### 1. Acceso SSH (primero, es lo más urgente)
+
+```bash
+# En tu máquina: crear una clave e instalarla en el servidor
+ssh-keygen -t ed25519 -f ~/.ssh/manny_vps
+ssh-copy-id -i ~/.ssh/manny_vps.pub -p PUERTO root@IP_DEL_SERVIDOR
+ssh-add ~/.ssh/manny_vps
+ssh -p PUERTO root@IP_DEL_SERVIDOR     # tiene que entrar sin pedir la contraseña del servidor
+
+# En el servidor: cambiar la contraseña de root
+passwd
+```
+
+Con la clave funcionando, dejar `VPS_PASSWORD` vacía en `deploy/deploy.env`. Conviene además desactivar el ingreso con contraseña (`PasswordAuthentication no` en `/etc/ssh/sshd_config` y `systemctl reload ssh`), sin cerrar la sesión abierta hasta comprobar que se puede entrar desde otra.
+
+### 2. Clave JWT
+
+```bash
+openssl rand -hex 32
+```
+
+Poner el resultado en `JWT_SECRET_KEY` del `.env` del servidor y ejecutar `docker compose up -d backend`. **Desconecta a todos los usuarios**: tienen que volver a iniciar sesión.
+
+### 3. Contraseña de PostgreSQL
+
+Cambiar `POSTGRES_PASSWORD` **no** cambia la contraseña de una base que ya existe: la variable solo se usa al crear el volumen por primera vez. Hay que cambiarla también dentro de Postgres, y hacer los dos pasos seguidos porque entre uno y otro el backend no puede abrir conexiones nuevas:
+
+```bash
+cd /root/dentiproject
+docker compose exec -T db pg_dump -U denti_user consultorio_db | gzip > /root/backup_antes_de_rotar.sql.gz
+openssl rand -hex 32     # solo letras y números: la contraseña va dentro de una URL
+
+# a) Dentro de Postgres (pide la contraseña nueva sin mostrarla)
+docker compose exec db psql -U denti_user -d consultorio_db -c '\password denti_user'
+# b) Poner la misma contraseña en POSTGRES_PASSWORD del .env y recrear los contenedores
+docker compose up -d db backend
+docker compose ps
+```
+
+### 4. Usuario admin de la app
+
+`recreate_admin.sh` también tenía una contraseña escrita. Si el usuario `admin` la sigue usando, ejecutar `./recreate_admin.sh`, que ahora la pide por teclado.
+
 ## 🐛 Solución de Problemas
 
 ### Los contenedores no inician

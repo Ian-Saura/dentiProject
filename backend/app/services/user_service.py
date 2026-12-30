@@ -3,17 +3,29 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 from typing import Optional
 
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.models.usuarios import Usuario
 from app.models.roles import RoleType
 from app.core.security import get_password_hash, verify_password
-from app.schemas.auth import UserRegister, UserUpdate, GoogleUserInfo
+from app.schemas.auth import UserRegister, UserResponse, UserUpdate, GoogleUserInfo
 from app.services.role_service import RoleService
+
+
+class GoogleEmailSinVerificar(ValueError):
+    """Google no confirma que el email sea de quien inicia sesión"""
 
 
 class UserService:
     """Servicio para gestión de usuarios"""
+    
+    @staticmethod
+    def to_response(user: Usuario) -> UserResponse:
+        """Datos del usuario tal como los devuelve el login (con role_name)"""
+        user_dict = UserResponse.model_validate(user).model_dump()
+        user_dict['role_name'] = user.role.name.value if user.role else None
+        return UserResponse(**user_dict)
     
     @staticmethod
     def is_trial_expired(user: Usuario) -> bool:
@@ -81,8 +93,34 @@ class UserService:
     
     @staticmethod
     def get_by_email(db: Session, email: str) -> Optional[Usuario]:
-        """Obtener usuario por email"""
-        return db.query(Usuario).filter(Usuario.email == email).first()
+        """
+        Obtener usuario por email, sin distinguir mayúsculas ni espacios alrededor.
+        Hay cuentas guardadas con mayúsculas: si alguna coincide exacto tiene prioridad.
+        """
+        email = (email or "").strip()
+        if not email:
+            return None
+        user = db.query(Usuario).filter(Usuario.email == email).first()
+        if user:
+            return user
+        return (
+            db.query(Usuario)
+            .filter(func.lower(Usuario.email) == email.lower())
+            .order_by(Usuario.id)
+            .first()
+        )
+    
+    @staticmethod
+    def get_by_login(db: Session, identifier: str) -> Optional[Usuario]:
+        """
+        Obtener usuario por email o username. Primero el email: así nadie puede bloquear
+        una cuenta ajena registrando ese email como nombre de usuario.
+        """
+        return (
+            UserService.get_by_email(db, identifier)
+            or UserService.get_by_username(db, identifier)
+            or UserService.get_by_username(db, identifier.strip())
+        )
     
     @staticmethod
     def get_by_google_id(db: Session, google_id: str) -> Optional[Usuario]:
@@ -99,6 +137,9 @@ class UserService:
         
         Returns:
             (usuario, is_new) - is_new es True si el usuario fue creado
+        
+        Raises:
+            GoogleEmailSinVerificar: ya hay una cuenta con ese email y Google no confirma que sea suyo
         """
         # Buscar usuario existente por Google ID
         user = UserService.get_by_google_id(db, google_info.google_id)
@@ -116,6 +157,18 @@ class UserService:
         user = UserService.get_by_email(db, google_info.email)
         
         if user:
+            if not google_info.email_verified:
+                raise GoogleEmailSinVerificar("Google email is not verified, cannot link existing account")
+            
+            if not user.email_verificado:
+                # El registro no verifica el email: la contraseña la pudo haber puesto otra
+                # persona que se registró antes con este correo. Se entra con Google o con
+                # un reset de contraseña (que llega al correo).
+                user.password_hash = None
+                user.reset_password_token = None
+                user.reset_password_expires = None
+                user.reset_password_attempts = 0
+            
             # Vincular cuenta de Google
             user.google_id = google_info.google_id
             user.avatar_url = google_info.avatar_url
@@ -174,8 +227,8 @@ class UserService:
             user.apellido = user_data.apellido
         if user_data.telefono is not None:
             user.telefono = user_data.telefono
-        if user_data.email is not None:
-            user.email = user_data.email
+        if user_data.especialidad is not None:
+            user.especialidad = user_data.especialidad
         
         db.commit()
         db.refresh(user)

@@ -7,6 +7,9 @@ import toast from 'react-hot-toast';
 import AddPacienteModal from './AddPacienteModal';
 import Odontograma from './Odontograma';
 import { dateInputToISO, isoToDateInput } from '../utils/dateUtils';
+import { formatMontoAR, formatPesos } from '../utils/dinero';
+import { hoyLocalISO } from '../utils/fechas';
+import { avisarError, InputMonto, leerMonto, useCierreSeguro } from './RegistrarPagoModal';
 
 interface AddConsultaModalProps {
   isOpen: boolean;
@@ -34,13 +37,20 @@ const TRATAMIENTOS_COMUNES = [
   'Obra social',
 ];
 
-const formatMonto = (value: number) =>
-  value ? value.toLocaleString('es-AR') : '';
+const MAX_OBSERVACIONES = 1000; // Límite del backend
 
-const parseMonto = (value: string) => {
-  const digits = value.replace(/\D/g, '');
-  return digits ? Number(digits) : 0;
-};
+const normalizar = (texto: string) =>
+  texto
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\./g, '') // DNI escrito con puntos
+    .toLowerCase();
+
+const etiquetaPaciente = (p: { dni?: string | null; nombre?: string; apellido?: string }) =>
+  [p.dni, `${p.nombre || ''} ${p.apellido || ''}`.trim()].filter(Boolean).join(' - ');
+
+const nombrePrestacion = (consulta: any): string =>
+  consulta?.prestacion_usuario?.nombre_personalizado || consulta?.prestacion_usuario?.prestacion?.nombre || '';
 
 interface ConsultaForm {
   paciente_id: number | null;
@@ -49,12 +59,28 @@ interface ConsultaForm {
   paciente_dni: string;
   prestacion_usuario_id: number | null;
   tratamiento: string;
-  monto_ars: number;
-  monto_abonado: number;
+  // Texto tal como se escribe ("10.000,50"); se convierte a número al guardar.
+  monto_ars: string;
+  monto_abonado: string;
   medio_pago: 'efectivo' | 'transferencia' | 'debito' | 'credito' | 'mercadopago' | 'otro';
   fecha_consulta: string;
   observaciones?: string;
 }
+
+// Los montos arrancan vacíos: con un valor puesto de entrada, guardar distraído registraba plata que no entró.
+const formularioVacio = (pacienteId?: number): ConsultaForm => ({
+  paciente_id: pacienteId || null,
+  paciente_nombre: '',
+  paciente_apellido: '',
+  paciente_dni: '',
+  prestacion_usuario_id: null,
+  tratamiento: 'Consulta',
+  monto_ars: '',
+  monto_abonado: '',
+  medio_pago: 'efectivo',
+  fecha_consulta: hoyLocalISO(),
+  observaciones: ''
+});
 
 const AddConsultaModal: React.FC<AddConsultaModalProps> = ({
   isOpen,
@@ -73,21 +99,13 @@ const AddConsultaModal: React.FC<AddConsultaModalProps> = ({
   const [selectedTeeth, setSelectedTeeth] = useState<number[]>([]);
   const [selectedPatientAlergias, setSelectedPatientAlergias] = useState<string>('');
   
-  const [formData, setFormData] = useState<ConsultaForm>({
-    paciente_id: preselectedPatientId || null,
-    paciente_nombre: '',
-    paciente_apellido: '',
-    paciente_dni: '',
-    prestacion_usuario_id: null,
-    tratamiento: 'Consulta',
-    monto_ars: 30000,
-    monto_abonado: 30000,
-    medio_pago: 'efectivo',
-    fecha_consulta: new Date().toISOString().split('T')[0],
-    observaciones: ''
-  });
+  const [formData, setFormData] = useState<ConsultaForm>(() => formularioVacio(preselectedPatientId));
+  const [isSaving, setIsSaving] = useState(false);
+  const savingRef = useRef(false);
+  const hayCambios = useRef(false);
 
   const handleToothClick = (toothNumber: number) => {
+    hayCambios.current = true;
     setSelectedTeeth(prev => 
       prev.includes(toothNumber) 
         ? prev.filter(t => t !== toothNumber)
@@ -96,7 +114,7 @@ const AddConsultaModal: React.FC<AddConsultaModalProps> = ({
   };
 
   // Fetch patients for autocomplete
-  const { data: pacientes } = useQuery('pacientes', () => pacientesService.getPacientes({ limit: 5000 }), {
+  const { data: pacientes, isLoading: cargandoPacientes, isError: errorPacientes } = useQuery('pacientes', () => pacientesService.getPacientes({ limit: 5000 }), {
     enabled: isOpen
   });
   
@@ -134,37 +152,31 @@ const AddConsultaModal: React.FC<AddConsultaModalProps> = ({
     }
   }, [preselectedPatientId, preselectedPatientName]);
 
-  // Set editing data
+  // Preparar el formulario cada vez que se abre: el modal queda montado, así que la fecha de hoy
+  // tiene que calcularse acá y no una sola vez al cargar la página.
   useEffect(() => {
-    if (editingConsulta && isOpen) {
-      console.log('═══════════════════════════════════════════════════');
-      console.log('📝 AddConsultaModal - Received editingConsulta prop');
-      console.log('📝 Consulta ID:', editingConsulta.id);
-      console.log('📝 Paciente:', editingConsulta.paciente?.nombre, editingConsulta.paciente?.apellido);
-      console.log('📝 Tratamiento:', editingConsulta.prestacion_usuario?.nombre_personalizado);
-      console.log('📝 Fecha from backend:', editingConsulta.fecha_consulta);
-      console.log('📝 Full editingConsulta:', JSON.stringify(editingConsulta, null, 2));
-      console.log('═══════════════════════════════════════════════════');
-      setFormData({
-        paciente_id: editingConsulta.paciente.id,
-        paciente_nombre: editingConsulta.paciente.nombre,
-        paciente_apellido: editingConsulta.paciente.apellido,
-        paciente_dni: editingConsulta.paciente.dni || '',
-        prestacion_usuario_id: editingConsulta.prestacion_usuario.id,
-        tratamiento: editingConsulta.prestacion_usuario.nombre_personalizado,
-        monto_ars: editingConsulta.monto_ars,
-        monto_abonado: editingConsulta.monto_abonado ?? editingConsulta.monto_ars,
-        medio_pago: editingConsulta.medio_pago,
-        fecha_consulta: isoToDateInput(editingConsulta.fecha_consulta),
-        observaciones: editingConsulta.observaciones || ''
-      });
-      console.log('📝 Fecha converted for input:', isoToDateInput(editingConsulta.fecha_consulta));
-      setPatientSearchTerm(`${editingConsulta.paciente.dni} - ${editingConsulta.paciente.nombre} ${editingConsulta.paciente.apellido}`);
-      // Load selected teeth if available
-      if (editingConsulta.dientes_tratados && editingConsulta.dientes_tratados.length > 0) {
-        setSelectedTeeth(editingConsulta.dientes_tratados);
-      }
+    if (!isOpen) return;
+    hayCambios.current = false;
+    if (!editingConsulta) {
+      resetForm();
+      return;
     }
+    const { paciente } = editingConsulta;
+    setFormData({
+      paciente_id: paciente?.id ?? editingConsulta.paciente_id ?? preselectedPatientId ?? null,
+      paciente_nombre: paciente?.nombre || '',
+      paciente_apellido: paciente?.apellido || '',
+      paciente_dni: paciente?.dni || '',
+      prestacion_usuario_id: editingConsulta.prestacion_usuario?.id ?? editingConsulta.prestacion_usuario_id ?? null,
+      tratamiento: nombrePrestacion(editingConsulta),
+      monto_ars: formatMontoAR(editingConsulta.monto_ars),
+      monto_abonado: formatMontoAR(editingConsulta.monto_abonado ?? editingConsulta.monto_ars),
+      medio_pago: editingConsulta.medio_pago,
+      fecha_consulta: isoToDateInput(editingConsulta.fecha_consulta),
+      observaciones: editingConsulta.observaciones || ''
+    });
+    setPatientSearchTerm(paciente ? etiquetaPaciente(paciente) : '');
+    setSelectedTeeth(editingConsulta.dientes_tratados || []);
   }, [editingConsulta, isOpen]);
 
   // Reset scroll position when modal opens
@@ -212,31 +224,39 @@ const AddConsultaModal: React.FC<AddConsultaModalProps> = ({
     };
   }, [showPatientDropdown]);
 
-  // Filter patients based on search (prioritize DNI)
+  // Texto de búsqueda de cada paciente, armado una sola vez.
+  const patientIndex = useMemo(
+    () =>
+      (pacientes || []).map((paciente) => ({
+        paciente,
+        dni: normalizar(paciente.dni || ''),
+        texto: normalizar(`${paciente.dni || ''} ${paciente.nombre} ${paciente.apellido}`),
+      })),
+    [pacientes]
+  );
+
+  // Filter patients based on search (prioritize DNI). Sin importar tildes ni el orden de las palabras.
   const filteredPatients = useMemo(() => {
-    if (!pacientes || !patientSearchTerm || preselectedPatientId) return [];
-    const term = patientSearchTerm.toLowerCase();
-    
+    if (preselectedPatientId) return [];
+    const palabras = normalizar(patientSearchTerm).split(/[\s,]+/).filter((palabra) => palabra && palabra !== '-');
+    if (!palabras.length) return [];
+
     // Exact DNI match first
-    const dniMatches = pacientes.filter(p => 
-      p.dni && p.dni.toLowerCase() === term
-    );
-    
-    if (dniMatches.length > 0) return dniMatches;
-    
-    // Partial matches
-    return pacientes.filter(p => 
-      (p.dni && p.dni.toLowerCase().includes(term)) ||
-      p.nombre.toLowerCase().includes(term) ||
-      p.apellido.toLowerCase().includes(term) ||
-      `${p.nombre} ${p.apellido}`.toLowerCase().includes(term)
-    ).slice(0, 5);
-  }, [pacientes, patientSearchTerm, preselectedPatientId]);
+    if (palabras.length === 1) {
+      const dniMatches = patientIndex.filter((item) => item.dni === palabras[0]);
+      if (dniMatches.length > 0) return dniMatches.map((item) => item.paciente);
+    }
+
+    return patientIndex
+      .filter((item) => palabras.every((palabra) => item.texto.includes(palabra)))
+      .slice(0, 5)
+      .map((item) => item.paciente);
+  }, [patientIndex, patientSearchTerm, preselectedPatientId]);
 
   // Create mutation
   const createMutation = useMutation(consultasService.createConsulta, {
     onSuccess: () => {
-      toast.success('Prestación creada exitosamente');
+      toast.success('Prestación creada');
       queryClient.invalidateQueries('consultas');
       queryClient.invalidateQueries('patient-consultas');
       queryClient.invalidateQueries('deuda-resumen');
@@ -244,11 +264,10 @@ const AddConsultaModal: React.FC<AddConsultaModalProps> = ({
       queryClient.invalidateQueries('analytics-kpis');
       queryClient.invalidateQueries('costos-analisis');
       queryClient.invalidateQueries('punto-equilibrio');
+      queryClient.invalidateQueries('consultas-financial');
       handleClose();
     },
-    onError: (error: any) => {
-      toast.error(error.response?.data?.detail || 'Error al crear prestación');
-    }
+    onError: (error: any) => avisarError(error, 'No pudimos guardar la prestación. Probá de nuevo.')
   });
 
   // Update mutation
@@ -256,32 +275,20 @@ const AddConsultaModal: React.FC<AddConsultaModalProps> = ({
     ({ id, data }: { id: number; data: any }) => consultasService.updateConsulta(id, data),
     {
       onSuccess: () => {
-        toast.success('Prestación actualizada exitosamente');
+        toast.success('Prestación actualizada');
         queryClient.invalidateQueries('consultas');
         queryClient.invalidateQueries('patient-consultas');
         queryClient.invalidateQueries('deuda-resumen');
         queryClient.invalidateQueries('analytics-resumen');
+        queryClient.invalidateQueries('consultas-financial');
         handleClose();
       },
-      onError: (error: any) => {
-        toast.error(error.response?.data?.detail || 'Error al actualizar prestación');
-      }
+      onError: (error: any) => avisarError(error, 'No pudimos actualizar la prestación. Probá de nuevo.')
     }
   );
 
   const resetForm = () => {
-    setFormData({
-      paciente_id: preselectedPatientId || null,
-      paciente_nombre: '',
-      paciente_apellido: '',
-      paciente_dni: '',
-      prestacion_usuario_id: null,
-      tratamiento: 'Consulta',
-      monto_ars: 30000,
-      monto_abonado: 30000,
-      medio_pago: 'efectivo',
-      fecha_consulta: new Date().toISOString().split('T')[0]
-    });
+    setFormData(formularioVacio(preselectedPatientId));
     setPatientSearchTerm(preselectedPatientName || '');
     setShowPatientDropdown(false);
     setSelectedPatientAlergias('');
@@ -293,7 +300,16 @@ const AddConsultaModal: React.FC<AddConsultaModalProps> = ({
     onClose();
   };
 
+  // Con el alta de paciente abierta encima, Escape no tiene que cerrar este modal.
+  const intentarCerrar = useCierreSeguro(
+    isOpen && !showAddPacienteModal,
+    () => hayCambios.current,
+    handleClose,
+    isSaving
+  );
+
   const selectPatient = (patient: any) => {
+    hayCambios.current = true;
     setFormData({
       ...formData,
       paciente_id: patient.id,
@@ -302,9 +318,20 @@ const AddConsultaModal: React.FC<AddConsultaModalProps> = ({
       paciente_dni: patient.dni || ''
     });
     setSelectedPatientAlergias(patient.alergias || '');
-    setPatientSearchTerm(`${patient.dni} - ${patient.nombre} ${patient.apellido}`);
+    setPatientSearchTerm(etiquetaPaciente(patient));
     setShowPatientDropdown(false);
     setSelectedTeeth([]); // Limpiar dientes seleccionados al cambiar de paciente
+  };
+
+  const quitarPaciente = () => {
+    setFormData((prev) => ({
+      ...prev,
+      paciente_id: null,
+      paciente_nombre: '',
+      paciente_apellido: '',
+      paciente_dni: ''
+    }));
+    setSelectedPatientAlergias('');
   };
 
   const handlePatientSearchChange = (value: string) => {
@@ -312,141 +339,118 @@ const AddConsultaModal: React.FC<AddConsultaModalProps> = ({
     
     setPatientSearchTerm(value);
     setShowPatientDropdown(true);
-    if (!value) {
-      setFormData({ ...formData, paciente_id: null, paciente_nombre: '', paciente_apellido: '' });
+    // Al cambiar el texto se pierde la selección: si no, se guardaba a nombre del paciente elegido antes.
+    quitarPaciente();
+  };
+
+  // Devuelve el id de la prestación del usuario con ese nombre; si no existe, la crea.
+  const obtenerPrestacionUsuarioId = async (nombreTratamiento: string): Promise<number | null> => {
+    // Al editar sin cambiar el tratamiento se mantiene la prestación original
+    if (editingConsulta && nombrePrestacion(editingConsulta) === formData.tratamiento) {
+      const idOriginal = editingConsulta.prestacion_usuario?.id ?? editingConsulta.prestacion_usuario_id;
+      if (idOriginal) return idOriginal;
     }
+
+    const mismoNombre = (lista?: { nombre_personalizado?: string | null; id: number }[]) =>
+      lista?.find(
+        (p) => (p.nombre_personalizado || '').trim().toLowerCase() === nombreTratamiento.toLowerCase()
+      );
+    const existente =
+      mismoNombre(prestaciones) ||
+      mismoNombre(await prestacionesService.getPrestacionesUsuario({ limit: 100, unicos: true }));
+    if (existente) return existente.id;
+
+    // Buscar la prestación base en el catálogo; para un tratamiento propio se usa "Consulta" como base
+    const catalogo = await prestacionesService.getPrestaciones();
+    const base =
+      catalogo.find((p) => p.nombre.toLowerCase() === nombreTratamiento.toLowerCase()) ||
+      catalogo.find((p) => p.nombre.toLowerCase().includes('consulta')) ||
+      catalogo[0];
+    if (!base) return null;
+
+    const nueva = await prestacionesService.createPrestacionUsuario({
+      prestacion_id: base.id,
+      nombre_personalizado: nombreTratamiento,
+      margen_ganancia_porcentaje: 50 // Default margin
+    });
+    queryClient.invalidateQueries('prestaciones-usuario');
+    return nueva.id;
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    
+    // La ref corta el doble clic en el momento; el estado recién se ve en el próximo dibujado.
+    if (savingRef.current) return;
+
+    if (!formData.paciente_id) {
+      toast.error('Elegí un paciente de la lista o creá uno nuevo');
+      return;
+    }
+    const nombreTratamiento = formData.tratamiento.trim();
+    if (!nombreTratamiento) {
+      toast.error('Ingresá el tratamiento');
+      return;
+    }
+    const total = leerMonto(formData.monto_ars);
+    if (total === null || total <= 0) {
+      toast.error('Ingresá el total de la prestación');
+      return;
+    }
+    const abonado = leerMonto(formData.monto_abonado);
+    if (!editingConsulta) {
+      if (abonado === null || abonado < 0) {
+        toast.error('Ingresá cuánto abonó el paciente (0 si todavía no pagó)');
+        return;
+      }
+      if (abonado > total) {
+        toast.error('Lo abonado no puede superar el total');
+        return;
+      }
+    }
+
+    savingRef.current = true;
+    setIsSaving(true);
     try {
-      let pacienteId = formData.paciente_id;
-      let prestacionUsuarioId = formData.prestacion_usuario_id;
-
-      if (!pacienteId) {
-        toast.error('Por favor selecciona un paciente o crea uno nuevo');
+      let prestacionUsuarioId: number | null;
+      try {
+        prestacionUsuarioId = await obtenerPrestacionUsuarioId(nombreTratamiento);
+      } catch (error) {
+        avisarError(error, 'No pudimos preparar el tratamiento. Probá de nuevo.');
         return;
       }
-
-      // Step 1: Find or create prestacion_usuario
-      // IMPORTANT: If we're editing and the treatment name hasn't changed, 
-      // keep the original prestacion_usuario_id
-      const isEditingWithSameTreatment = editingConsulta && 
-        editingConsulta.prestacion_usuario?.nombre_personalizado === formData.tratamiento;
-      
-      if (isEditingWithSameTreatment) {
-        // Keep the original prestacion_usuario_id if treatment hasn't changed
-        prestacionUsuarioId = editingConsulta.prestacion_usuario.id;
-        console.log('✅ Manteniendo prestacion_usuario_id original:', prestacionUsuarioId, 'para:', formData.tratamiento);
-      } else {
-        const nombreTratamiento = formData.tratamiento.trim();
-        const mismoNombre = (lista?: { nombre_personalizado?: string | null; id: number }[]) =>
-          lista?.find(
-            (p) => (p.nombre_personalizado || '').trim().toLowerCase() === nombreTratamiento.toLowerCase()
-          );
-        const existente =
-          mismoNombre(prestaciones) ||
-          mismoNombre(await prestacionesService.getPrestacionesUsuario({ limit: 100, unicos: true }));
-
-        if (existente) {
-          prestacionUsuarioId = existente.id;
-        } else try {
-          console.log('🔍 Buscando prestación base para:', formData.tratamiento);
-          // Find the base prestacion from catalog by name
-          const basePrestacionesResponse = await prestacionesService.getPrestaciones();
-          console.log('📋 Prestaciones del catálogo:', basePrestacionesResponse.length);
-          
-          const basePrestacion = basePrestacionesResponse.find(p => 
-            p.nombre.toLowerCase() === formData.tratamiento.toLowerCase()
-          );
-          
-          if (basePrestacion) {
-            console.log('✅ Prestación base encontrada:', basePrestacion.id);
-            // Create user's custom prestacion
-            const newPrestacion = await prestacionesService.createPrestacionUsuario({
-              prestacion_id: basePrestacion.id,
-              nombre_personalizado: formData.tratamiento,
-              margen_ganancia_porcentaje: 50 // Default margin
-            });
-            prestacionUsuarioId = newPrestacion.id;
-            console.log('✅ Nueva prestación de usuario creada:', prestacionUsuarioId);
-            // Invalidate cache to refresh prestaciones list
-            queryClient.invalidateQueries('prestaciones-usuario');
-          } else {
-            console.log('⚠️ Prestación no encontrada en catálogo, creando prestación personalizada única');
-            // For custom treatments not in catalog, find a base prestacion by category
-            // Use "Consulta General" as default base for custom treatments
-            const consultaBase = basePrestacionesResponse.find(p => 
-              p.nombre.toLowerCase().includes('consulta')
-            ) || basePrestacionesResponse[0]; // Fallback to first if no "Consulta" found
-            
-            if (consultaBase) {
-              console.log('📌 Usando prestación base:', consultaBase.nombre, 'para tratamiento:', formData.tratamiento);
-              
-              // Create new custom treatment
-              const newPrestacion = await prestacionesService.createPrestacionUsuario({
-                prestacion_id: consultaBase.id,
-                nombre_personalizado: formData.tratamiento,
-                margen_ganancia_porcentaje: 50
-              });
-              prestacionUsuarioId = newPrestacion.id;
-              console.log('✅ Nueva prestación personalizada creada:', prestacionUsuarioId, 'para:', formData.tratamiento);
-              queryClient.invalidateQueries('prestaciones-usuario');
-            } else {
-              console.error('❌ No hay prestaciones en el catálogo');
-              toast.error('Error: No hay prestaciones en el catálogo. Contacta al soporte.');
-              return;
-            }
-          }
-        } catch (error: any) {
-          console.error('❌ Error creating prestacion:', error);
-          console.error('Error details:', error.response?.data);
-          toast.error(`Error al crear la prestación: ${error.response?.data?.detail || error.message}`);
-          return;
-        }
-      }
-
       if (!prestacionUsuarioId) {
-        console.error('❌ No se pudo obtener prestacion_usuario_id');
-        toast.error('No se pudo crear la prestación. Por favor contacta al soporte.');
+        toast.error('No hay prestaciones en el catálogo. Contactá a soporte.');
         return;
       }
 
-      console.log('📝 Creando consulta con prestacion_usuario_id:', prestacionUsuarioId);
-
-      // Step 2: Create or update consulta
       const consultaData: any = {
-        paciente_id: pacienteId,
+        paciente_id: formData.paciente_id,
         prestacion_usuario_id: prestacionUsuarioId,
         fecha_consulta: dateInputToISO(formData.fecha_consulta) || formData.fecha_consulta,
-        monto_ars: formData.monto_ars,
+        monto_ars: total,
         medio_pago: formData.medio_pago,
         dientes_tratados: selectedTeeth,
         observaciones: formData.observaciones?.trim() || null
       };
-      if (!editingConsulta) {
-        consultaData.monto_abonado = formData.monto_abonado;
-      }
 
-      if (editingConsulta) {
-        console.log('═══════════════════════════════════════════════════');
-        console.log('🔄 UPDATING CONSULTA');
-        console.log('🔄 Consulta ID being updated:', editingConsulta.id);
-        console.log('🔄 Paciente in editingConsulta:', editingConsulta.paciente?.nombre, editingConsulta.paciente?.apellido);
-        console.log('🔄 Update data being sent:', JSON.stringify(consultaData, null, 2));
-        console.log('🔄 API call will be: PATCH /v1/consultas/' + editingConsulta.id);
-        console.log('═══════════════════════════════════════════════════');
-        updateMutation.mutate({ id: editingConsulta.id, data: consultaData });
-      } else {
-        console.log('➕ Creating new consulta. Data:', consultaData);
-        createMutation.mutate(consultaData);
+      try {
+        if (editingConsulta) {
+          await updateMutation.mutateAsync({ id: editingConsulta.id, data: consultaData });
+        } else {
+          await createMutation.mutateAsync({ ...consultaData, monto_abonado: abonado });
+        }
+      } catch {
+        // El mensaje ya lo mostró el onError de la mutación.
       }
-    } catch (error) {
-      console.error('Error submitting form:', error);
-      toast.error('Error al guardar. Por favor intenta nuevamente.');
+    } finally {
+      savingRef.current = false;
+      setIsSaving(false);
     }
   };
+
+  const totalEscrito = leerMonto(formData.monto_ars) ?? 0;
+  const abonadoEscrito = leerMonto(formData.monto_abonado) ?? 0;
+  const largoObservaciones = formData.observaciones?.length || 0;
 
   if (!isOpen) return null;
 
@@ -456,7 +460,7 @@ const AddConsultaModal: React.FC<AddConsultaModalProps> = ({
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
-        onClick={handleClose}
+        onClick={intentarCerrar}
         className="fixed inset-0 bg-gray-900/50 backdrop-blur-sm z-50"
       />
       <motion.div
@@ -470,19 +474,20 @@ const AddConsultaModal: React.FC<AddConsultaModalProps> = ({
           <div className="flex items-center justify-between mb-0 sticky top-0 bg-white/95 backdrop-blur-sm px-4 sm:px-6 md:px-8 py-4 z-30 rounded-t-2xl sm:rounded-t-3xl border-b border-gray-200">
             <h2 className="text-xl sm:text-2xl font-bold gradient-text flex items-center gap-2">
               <Sparkles className="h-5 w-5 sm:h-6 sm:w-6 text-dental-500" />
-              <span className="hidden xs:inline">{editingConsulta ? 'Editar Prestación' : 'Nueva Prestación'}</span>
-              <span className="xs:hidden">{editingConsulta ? 'Editar' : 'Nueva'}</span>
+              <span>{editingConsulta ? 'Editar Prestación' : 'Nueva Prestación'}</span>
             </h2>
             <button
-              onClick={handleClose}
+              onClick={intentarCerrar}
               className="text-gray-400 hover:text-gray-600 transition-colors p-2 hover:bg-gray-100 rounded-lg"
               type="button"
+              aria-label="Cerrar"
+              title="Cerrar"
             >
               <X className="h-5 w-5 sm:h-6 sm:w-6" />
             </button>
           </div>
       
-          <form onSubmit={handleSubmit} className="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-4 px-4 sm:px-6 md:px-8 py-6">
+          <form onSubmit={handleSubmit} onChange={() => { hayCambios.current = true; }} className="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-4 px-4 sm:px-6 md:px-8 py-6">
             {/* Patient Autocomplete - Only if not preselected */}
             {!preselectedPatientId ? (
               <div className="relative" ref={dropdownRef}>
@@ -529,7 +534,13 @@ const AddConsultaModal: React.FC<AddConsultaModalProps> = ({
                         ))}
                       </>
                     ) : patientSearchTerm && (
-                      <div className="p-4 text-gray-500 text-sm">No se encontraron pacientes</div>
+                      <div className="p-4 text-gray-500 text-sm">
+                        {cargandoPacientes
+                          ? 'Cargando pacientes...'
+                          : errorPacientes && !pacientes
+                            ? 'No pudimos cargar tus pacientes. Cerrá esta ventana y probá de nuevo.'
+                            : 'No se encontraron pacientes'}
+                      </div>
                     )}
                     
                     {/* Create new patient */}
@@ -537,12 +548,15 @@ const AddConsultaModal: React.FC<AddConsultaModalProps> = ({
                       <button
                         type="button"
                         onClick={() => {
-                          const parts = patientSearchTerm.trim().split(' ');
-                          // Pre-fill initial data based on search
+                          const texto = patientSearchTerm.trim();
+                          const parts = texto.split(/\s+/);
+                          // Pre-fill initial data based on search: si buscó por DNI, va al DNI y no al nombre
+                          const esDni = /^[\d.]+$/.test(texto);
                           setFormData({
                             ...formData,
-                            paciente_nombre: parts[0] || '',
-                            paciente_apellido: parts.slice(1).join(' ') || parts[0] || ''
+                            paciente_nombre: esDni ? '' : parts[0] || '',
+                            paciente_apellido: esDni ? '' : parts.slice(1).join(' '),
+                            paciente_dni: esDni ? texto.replace(/\./g, '') : ''
                           });
                           setShowPatientDropdown(false);
                           setShowAddPacienteModal(true);
@@ -566,17 +580,19 @@ const AddConsultaModal: React.FC<AddConsultaModalProps> = ({
                       <div className="flex items-center gap-2">
                         <Users className="w-4 h-4 text-dental-600" />
                         <span className="text-sm font-medium text-dental-900">
-                          {formData.paciente_nombre} {formData.paciente_apellido}
+                          {`${formData.paciente_nombre} ${formData.paciente_apellido}`.trim() || 'Paciente seleccionado'}
                         </span>
                       </div>
                       <button
                         type="button"
                         onClick={() => {
-                          setFormData({ ...formData, paciente_id: null, paciente_nombre: '', paciente_apellido: '' });
+                          hayCambios.current = true;
+                          quitarPaciente();
                           setPatientSearchTerm('');
-                          setSelectedPatientAlergias('');
                         }}
                         className="text-dental-600 hover:text-dental-800"
+                        aria-label="Quitar paciente"
+                        title="Quitar paciente"
                       >
                         <X className="w-4 h-4" />
                       </button>
@@ -620,21 +636,17 @@ const AddConsultaModal: React.FC<AddConsultaModalProps> = ({
                 value={formData.tratamiento}
                 onChange={(e) => {
                   const selectedTratamiento = e.target.value;
-                  // Find if this prestacion exists and has a configured price
                   const existingPrestacion = prestaciones?.find(p => p.nombre_personalizado === selectedTratamiento);
                   
                   setFormData({ 
                     ...formData, 
                     tratamiento: selectedTratamiento,
-                    prestacion_usuario_id: existingPrestacion?.id || null,
-                    // Update amount if prestacion has a configured price
-                    ...(existingPrestacion?.prestacion?.tiempo_estimado_min && {
-                      // You can add price calculation logic here if needed
-                    })
+                    prestacion_usuario_id: existingPrestacion?.id || null
                   });
                 }}
                 className="w-full px-3 py-2 sm:px-4 sm:py-3 text-sm sm:text-base border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-dental-500 focus:border-transparent"
-                placeholder="Escribe o selecciona un tratamiento..."
+                placeholder="Escribí o elegí un tratamiento..."
+                maxLength={150}
                 required
               />
               <datalist id="tratamientos-list">
@@ -643,7 +655,7 @@ const AddConsultaModal: React.FC<AddConsultaModalProps> = ({
                 ))}
               </datalist>
               <p className="text-xs text-gray-500 mt-1">
-                Puedes escribir cualquier tratamiento personalizado. Si no existe, se creará automáticamente
+                Podés escribir cualquier tratamiento. Si no existe, se crea automáticamente
               </p>
             </div>
 
@@ -654,18 +666,11 @@ const AddConsultaModal: React.FC<AddConsultaModalProps> = ({
               </label>
               <div className="relative">
                 <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 font-semibold">$</span>
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  value={formatMonto(formData.monto_ars)}
-                  onChange={(e) => {
-                    const total = parseMonto(e.target.value);
-                    setFormData({
-                      ...formData,
-                      monto_ars: total,
-                      monto_abonado: editingConsulta ? formData.monto_abonado : total,
-                    });
-                  }}
+                <InputMonto
+                  value={formData.monto_ars}
+                  onValueChange={(monto_ars) => setFormData((prev) => ({ ...prev, monto_ars }))}
+                  placeholder="0"
+                  aria-label="Total en pesos"
                   className="w-full pl-8 pr-3 py-2 sm:pr-4 sm:py-3 text-sm sm:text-base border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-dental-500 focus:border-transparent"
                   required
                 />
@@ -675,20 +680,33 @@ const AddConsultaModal: React.FC<AddConsultaModalProps> = ({
             {!editingConsulta && (
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Abonado ahora (ARS)
+                  Abonado ahora (ARS) *
                 </label>
                 <div className="relative">
                   <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 font-semibold">$</span>
-                  <input
-                    type="text"
-                    inputMode="numeric"
-                    value={formatMonto(formData.monto_abonado)}
-                    onChange={(e) => setFormData({ ...formData, monto_abonado: parseMonto(e.target.value) })}
+                  <InputMonto
+                    value={formData.monto_abonado}
+                    onValueChange={(monto_abonado) => setFormData((prev) => ({ ...prev, monto_abonado }))}
+                    placeholder="0 si todavía no pagó"
+                    aria-label="Abonado ahora en pesos"
+                    required
                     className="w-full pl-8 pr-3 py-2 sm:pr-4 sm:py-3 text-sm sm:text-base border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-dental-500 focus:border-transparent"
                   />
                 </div>
                 <p className="text-xs mt-1 font-medium text-amber-700">
-                  Saldo: ${Math.max(0, formData.monto_ars - formData.monto_abonado).toLocaleString('es-AR')}
+                  Saldo: {formatPesos(Math.max(0, totalEscrito - abonadoEscrito))}
+                  {totalEscrito > 0 && abonadoEscrito !== totalEscrito && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        hayCambios.current = true;
+                        setFormData((prev) => ({ ...prev, monto_abonado: formatMontoAR(totalEscrito) }));
+                      }}
+                      className="ml-2 underline text-dental-700 hover:text-dental-900"
+                    >
+                      Pagó el total
+                    </button>
+                  )}
                 </p>
               </div>
             )}
@@ -715,7 +733,7 @@ const AddConsultaModal: React.FC<AddConsultaModalProps> = ({
             {/* Date */}
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">
-                Fecha de la Consulta *
+                Fecha de la Prestación *
               </label>
               <input
                 type="date"
@@ -733,7 +751,7 @@ const AddConsultaModal: React.FC<AddConsultaModalProps> = ({
               </label>
               <div className="bg-gradient-to-br from-cyan-50 to-blue-50 rounded-xl sm:rounded-2xl p-3 sm:p-4 border border-cyan-200">
                 <p className="text-xs sm:text-sm text-gray-600 mb-3 text-center">
-                  Click en los dientes para seleccionar cuáles fueron tratados
+                  Tocá los dientes para marcar cuáles trataste
                 </p>
               <div className="relative overflow-x-auto overflow-y-visible pb-2" style={{ minHeight: '320px' }}>
                 <div className="min-w-[800px] scale-75 sm:scale-90 md:scale-100 origin-top">
@@ -748,7 +766,7 @@ const AddConsultaModal: React.FC<AddConsultaModalProps> = ({
                 {selectedTeeth.length > 0 && (
                   <div className="mt-3 p-2 sm:p-3 bg-blue-100 rounded-lg">
                     <p className="text-xs sm:text-sm font-semibold text-blue-900">
-                      ✓ Dientes seleccionados: {selectedTeeth.sort((a, b) => a - b).join(', ')}
+                      ✓ Dientes seleccionados: {[...selectedTeeth].sort((a, b) => a - b).join(', ')}
                     </p>
                   </div>
                 )}
@@ -758,35 +776,41 @@ const AddConsultaModal: React.FC<AddConsultaModalProps> = ({
             {/* Observaciones */}
             <div className="col-span-1 md:col-span-2">
               <label className="block text-sm font-medium text-gray-700 mb-1">
-                Observaciones del Tratamiento (Opcional)
+                Observaciones (Opcional)
               </label>
               <textarea
                 value={formData.observaciones || ''}
                 onChange={(e) => setFormData({ ...formData, observaciones: e.target.value })}
                 className="w-full px-3 py-2 sm:px-4 sm:py-3 text-sm sm:text-base border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-dental-500 focus:border-transparent resize-none"
                 rows={3}
+                maxLength={MAX_OBSERVACIONES}
                 placeholder="Ej: Material utilizado, procedimiento específico, indicaciones al paciente..."
               />
               <p className="text-xs text-gray-500 mt-1">
-                Describe características específicas del tratamiento por diente
+                Describí características específicas de la prestación por diente
               </p>
+              {largoObservaciones >= MAX_OBSERVACIONES - 100 && (
+                <p className="text-xs text-amber-700 mt-1" aria-live="polite">
+                  {largoObservaciones} de {MAX_OBSERVACIONES} caracteres
+                </p>
+              )}
             </div>
 
             {/* Buttons */}
             <div className="col-span-1 md:col-span-2 flex flex-col sm:flex-row gap-2 sm:gap-3 pt-4 sticky bottom-0 bg-white/95 backdrop-blur-md -mx-4 sm:-mx-6 md:-mx-8 px-4 sm:px-6 md:px-8 pb-4 -mb-6 rounded-b-2xl sm:rounded-b-3xl border-t-2 border-gray-300 shadow-xl z-30">
               <button
                 type="button"
-                onClick={handleClose}
+                onClick={intentarCerrar}
                 className="flex-1 px-4 py-2.5 sm:py-3 text-sm sm:text-base border border-gray-300 rounded-lg sm:rounded-xl text-gray-700 font-medium hover:bg-gray-50 transition-colors"
               >
                 Cancelar
               </button>
               <button
                 type="submit"
-                disabled={createMutation.isLoading || updateMutation.isLoading}
+                disabled={isSaving}
                 className="flex-1 px-4 py-2.5 sm:py-3 text-sm sm:text-base bg-gradient-to-r from-dental-500 to-dental-600 text-white rounded-lg sm:rounded-xl font-bold hover:from-dental-600 hover:to-dental-700 transition-all disabled:opacity-50 disabled:cursor-not-allowed shadow-lg"
               >
-                {createMutation.isLoading || updateMutation.isLoading ? 'Guardando...' : 'Guardar'}
+                {isSaving ? 'Guardando...' : 'Guardar'}
               </button>
             </div>
           </form>
@@ -799,18 +823,21 @@ const AddConsultaModal: React.FC<AddConsultaModalProps> = ({
         onClose={() => setShowAddPacienteModal(false)}
         initialData={{
           nombre: formData.paciente_nombre,
-          apellido: formData.paciente_apellido
+          apellido: formData.paciente_apellido,
+          dni: formData.paciente_dni
         }}
         onSuccess={(newPatient) => {
           // When patient is created, select it in the consulta form
-          setFormData({
-            ...formData,
+          hayCambios.current = true;
+          setFormData((prev) => ({
+            ...prev,
             paciente_id: newPatient.id,
             paciente_nombre: newPatient.nombre,
             paciente_apellido: newPatient.apellido,
-            paciente_dni: newPatient.dni
-          });
-          setPatientSearchTerm(`${newPatient.dni} - ${newPatient.nombre} ${newPatient.apellido}`);
+            paciente_dni: newPatient.dni || ''
+          }));
+          setSelectedPatientAlergias(newPatient.alergias || '');
+          setPatientSearchTerm(etiquetaPaciente(newPatient));
           setShowAddPacienteModal(false);
         }}
       />
@@ -819,19 +846,3 @@ const AddConsultaModal: React.FC<AddConsultaModalProps> = ({
 };
 
 export default AddConsultaModal;
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-

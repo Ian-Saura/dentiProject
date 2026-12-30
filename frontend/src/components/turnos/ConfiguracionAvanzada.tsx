@@ -1,8 +1,11 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import { X, Clock, Calendar, Plus, Trash2, Save } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import { ConfiguracionTurnos } from '../../types/turnos';
+import { avisarError, updateConfiguracion } from '../../services/turnos';
+import { confirmDialog } from '@/components/ConfirmDialog';
+import { hoyLocalISO } from '@/utils/fechas';
 
 interface ConfiguracionAvanzadaProps {
   configuracion: ConfiguracionTurnos | null;
@@ -67,8 +70,9 @@ export default function ConfiguracionAvanzada({
     campo: 'inicio' | 'fin',
     valor: string
   ) => {
-    const nuevosHorarios = [...(horariosAtencion[diaId] || [])];
-    nuevosHorarios[index][campo] = valor;
+    const nuevosHorarios = (horariosAtencion[diaId] || []).map((horario, i) =>
+      i === index ? { ...horario, [campo]: valor } : horario
+    );
     setHorariosAtencion({
       ...horariosAtencion,
       [diaId]: nuevosHorarios,
@@ -86,43 +90,89 @@ export default function ConfiguracionAvanzada({
     setDiasBloqueados(diasBloqueados.filter((d) => d !== fecha));
   };
 
+  /** Primer problema con los horarios cargados, o null si está todo bien. */
+  const problemaDeHorarios = (): string | null => {
+    if (!horaInicioDia || !horaFinDia) return 'Completá la hora de inicio y de fin del rango general';
+    if (horaInicioDia >= horaFinDia) return 'En el rango general, la hora de fin tiene que ser posterior a la de inicio';
+    for (const dia of DIAS_SEMANA) {
+      for (const { inicio, fin } of horariosAtencion[dia.id] || []) {
+        if (!inicio || !fin) return `${dia.nombre}: completá la hora de inicio y de fin`;
+        if (inicio >= fin) return `${dia.nombre}: la hora de fin tiene que ser posterior a la de inicio`;
+      }
+    }
+    return null;
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+
+    const problema = problemaDeHorarios();
+    if (problema) {
+      toast.error(problema);
+      return;
+    }
+
     setLoading(true);
 
     try {
-      const response = await fetch('/v1/turnos/config/mi-configuracion', {
-        method: 'PATCH',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${localStorage.getItem('access_token')}`,
-        },
-        body: JSON.stringify({
-          hora_inicio_dia: horaInicioDia,
-          hora_fin_dia: horaFinDia,
-          horarios_atencion: horariosAtencion,
-          dias_bloqueados: diasBloqueados,
-        }),
+      await updateConfiguracion({
+        hora_inicio_dia: horaInicioDia,
+        hora_fin_dia: horaFinDia,
+        horarios_atencion: horariosAtencion,
+        dias_bloqueados: diasBloqueados,
       });
 
-      if (!response.ok) throw new Error('Error al guardar configuración');
-
-      toast.success('Configuración guardada exitosamente');
+      toast.success('Configuración guardada');
       onSave();
       onClose();
     } catch (error) {
-      console.error('Error:', error);
-      toast.error('Error al guardar la configuración');
+      avisarError(error, 'No pudimos guardar la configuración');
     } finally {
       setLoading(false);
     }
   };
+
+  const hayCambios =
+    horaInicioDia !== (configuracion?.hora_inicio_dia || '08:00') ||
+    horaFinDia !== (configuracion?.hora_fin_dia || '20:00') ||
+    JSON.stringify(horariosAtencion) !== JSON.stringify(configuracion?.horarios_atencion || {}) ||
+    diasBloqueados.join() !== (configuracion?.dias_bloqueados || []).join();
+
+  const intentarCerrar = async () => {
+    if (loading) return;
+    if (
+      hayCambios &&
+      !(await confirmDialog({
+        title: '¿Descartar los cambios?',
+        message: 'Los horarios que modificaste no se guardaron.',
+        confirmLabel: 'Descartar',
+        cancelLabel: 'Seguir editando',
+        tone: 'danger',
+      }))
+    ) {
+      return;
+    }
+    onClose();
+  };
+
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      // Si hay una confirmación abierta, Escape es para ella.
+      if (event.key !== 'Escape' || event.defaultPrevented || document.querySelector('[role="alertdialog"]')) return;
+      intentarCerrar();
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  });
 
   return (
     <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 z-50">
       <motion.div
         initial={{ scale: 0.95, opacity: 0 }}
         animate={{ scale: 1, opacity: 1 }}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Configuración Avanzada de Horarios"
         className="bg-white rounded-2xl max-w-4xl w-full max-h-[90vh] overflow-hidden shadow-2xl"
       >
         {/* Header */}
@@ -134,11 +184,13 @@ export default function ConfiguracionAvanzada({
                 Configuración Avanzada de Horarios
               </h2>
               <p className="text-purple-100 mt-1">
-                Personaliza tus horarios de atención por día
+                Personalizá tus horarios de atención por día
               </p>
             </div>
             <button
-              onClick={onClose}
+              onClick={intentarCerrar}
+              aria-label="Cerrar"
+              title="Cerrar"
               className="p-2 hover:bg-white/20 rounded-lg transition-colors"
             >
               <X className="w-6 h-6" />
@@ -191,8 +243,8 @@ export default function ConfiguracionAvanzada({
             <div className="space-y-6">
               <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
                 <p className="text-sm text-blue-800">
-                  <strong>Rango General:</strong> Define el horario base que se mostrará en el
-                  calendario. Puedes personalizar horarios específicos por día en la pestaña "Por
+                  <strong>Rango General:</strong> Definí el horario base que se mostrará en el
+                  calendario. Podés personalizar horarios específicos por día en la pestaña "Por
                   Día".
                 </p>
               </div>
@@ -227,7 +279,7 @@ export default function ConfiguracionAvanzada({
 
               <div className="bg-gradient-to-r from-purple-50 to-blue-50 border border-purple-200 rounded-lg p-4">
                 <p className="text-sm text-gray-700">
-                  <strong>Vista previa:</strong> El calendario mostrará slots desde las{' '}
+                  <strong>Vista previa:</strong> El calendario mostrará horarios desde las{' '}
                   <span className="font-bold text-purple-600">{horaInicioDia}</span> hasta las{' '}
                   <span className="font-bold text-purple-600">{horaFinDia}</span>
                 </p>
@@ -240,8 +292,8 @@ export default function ConfiguracionAvanzada({
             <div className="space-y-4">
               <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
                 <p className="text-sm text-blue-800">
-                  <strong>Horarios por Día:</strong> Define horarios específicos para cada día
-                  de la semana. Puedes agregar múltiples bloques horarios (ej: mañana y tarde).
+                  <strong>Horarios por Día:</strong> Definí horarios específicos para cada día
+                  de la semana. Podés agregar múltiples bloques horarios (ej: mañana y tarde).
                 </p>
               </div>
 
@@ -266,6 +318,7 @@ export default function ConfiguracionAvanzada({
                           <input
                             type="time"
                             value={horario.inicio}
+                            aria-label={`${dia.nombre}: desde`}
                             onChange={(e) =>
                               actualizarHorario(dia.id, index, 'inicio', e.target.value)
                             }
@@ -275,6 +328,7 @@ export default function ConfiguracionAvanzada({
                           <input
                             type="time"
                             value={horario.fin}
+                            aria-label={`${dia.nombre}: hasta`}
                             onChange={(e) =>
                               actualizarHorario(dia.id, index, 'fin', e.target.value)
                             }
@@ -283,6 +337,8 @@ export default function ConfiguracionAvanzada({
                           <button
                             type="button"
                             onClick={() => eliminarHorario(dia.id, index)}
+                            aria-label={`Eliminar este horario del ${dia.nombre.toLowerCase()}`}
+                            title="Eliminar horario"
                             className="p-2 text-red-500 hover:bg-red-50 rounded-lg"
                           >
                             <Trash2 className="w-4 h-4" />
@@ -305,7 +361,7 @@ export default function ConfiguracionAvanzada({
             <div className="space-y-6">
               <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
                 <p className="text-sm text-blue-800">
-                  <strong>Días Bloqueados:</strong> Agrega fechas específicas donde no habrá
+                  <strong>Días Bloqueados:</strong> Agregá fechas específicas donde no habrá
                   atención (feriados, vacaciones, etc.)
                 </p>
               </div>
@@ -316,7 +372,8 @@ export default function ConfiguracionAvanzada({
                   value={nuevoDiaBloqueado}
                   onChange={(e) => setNuevoDiaBloqueado(e.target.value)}
                   className="flex-1 px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500"
-                  min={new Date().toISOString().split('T')[0]}
+                  min={hoyLocalISO()}
+                  aria-label="Fecha a bloquear"
                 />
                 <button
                   type="button"
@@ -330,7 +387,7 @@ export default function ConfiguracionAvanzada({
 
               {diasBloqueados.length > 0 ? (
                 <div className="space-y-2">
-                  {diasBloqueados.sort().map((fecha) => (
+                  {[...diasBloqueados].sort().map((fecha) => (
                     <div
                       key={fecha}
                       className="flex items-center justify-between bg-red-50 border border-red-200 p-3 rounded-lg"
@@ -346,6 +403,8 @@ export default function ConfiguracionAvanzada({
                       <button
                         type="button"
                         onClick={() => eliminarDiaBloqueado(fecha)}
+                        aria-label="Desbloquear este día"
+                        title="Desbloquear este día"
                         className="p-2 text-red-600 hover:bg-red-100 rounded-lg"
                       >
                         <Trash2 className="w-4 h-4" />

@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
-import { Calculator, DollarSign, Clock, TrendingUp, Sparkles, RefreshCw } from 'lucide-react';
-import LoadingSpinner from './LoadingSpinner';
+import { toast } from 'react-hot-toast';
+import { Calculator, Clock, Sparkles } from 'lucide-react';
+import { formatMontoAR, formatPesos, parseMontoAR } from '@/utils/dinero';
 
 interface ParametrosTabProps {
   config: any;
@@ -12,10 +13,15 @@ interface ParametrosTabProps {
   updateConfigMutation: any;
 }
 
+// Solo se usa si falla la cotización del día y no hay ninguna guardada en la configuración.
+const COTIZACION_ESTIMADA = 1335;
+const COSTO_HORA_MINIMO = 1000;
+// Tope que acepta el backend
+const HORAS_ANUALES_MAXIMO = 3000;
+
 const ParametrosTab: React.FC<ParametrosTabProps> = ({
   config,
   costosAnalisis,
-  dolarBlue,
   usarCostoManual,
   setUsarCostoManual,
   updateConfigMutation
@@ -26,15 +32,26 @@ const ParametrosTab: React.FC<ParametrosTabProps> = ({
   
   // Estado para el dólar oficial venta (único tipo usado)
   const [dolarOficialVenta, setDolarOficialVenta] = useState<number | null>(null);
-  const [loadingDolar, setLoadingDolar] = useState(true);
+  const [errorCotizacion, setErrorCotizacion] = useState(false);
   const [verCostoEnDolares, setVerCostoEnDolares] = useState(false);
 
   const safeConfig = config || {
     horas_anuales_trabajadas: 1100,
-    tipo_cambio_usd_ars: 1335,
+    tipo_cambio_usd_ars: COTIZACION_ESTIMADA,
     margen_ganancia_porcentaje: 40,
-    costo_hora_manual_ars: 29000,
+    costo_hora_manual_ars: null,
     usar_costo_manual: false
+  };
+  const cotizacion = dolarOficialVenta || safeConfig.tipo_cambio_usd_ars || COTIZACION_ESTIMADA;
+
+  const [costoManual, setCostoManual] = useState(() => formatMontoAR(safeConfig.costo_hora_manual_ars));
+  const [errorCostoManual, setErrorCostoManual] = useState('');
+
+  const validarCostoManual = (): number | null => {
+    const monto = parseMontoAR(costoManual);
+    const valido = monto !== null && monto >= COSTO_HORA_MINIMO;
+    setErrorCostoManual(valido ? '' : `Ingresá un costo de al menos ${formatPesos(COSTO_HORA_MINIMO)}. Ej: 29.000`);
+    return valido ? monto : null;
   };
 
   // Load saved work hours when config is available
@@ -43,6 +60,8 @@ const ParametrosTab: React.FC<ParametrosTabProps> = ({
       // Reverse calculate days and hours from saved annual hours
       // Default to 5 hours per day, calculate days
       const savedHoras = config.horas_anuales_trabajadas;
+      // Recién guardado: el total coincide, se dejan los días y las horas que se escribieron
+      if (Math.round(horasCalculadas) === savedHoras) return;
       const calculatedDays = Math.round(savedHoras / 5);
       setDiasTrabajo(calculatedDays);
       setHorasPorDia(5);
@@ -52,15 +71,13 @@ const ParametrosTab: React.FC<ParametrosTabProps> = ({
   // Fetch dólar oficial venta from API
   useEffect(() => {
     const fetchDolarOficial = async () => {
-      setLoadingDolar(true);
       try {
         const response = await fetch('https://dolarapi.com/v1/dolares/oficial');
-        const data = await response.json();
-        setDolarOficialVenta(data.venta);
-      } catch (error) {
-        console.error('Error fetching dólar oficial:', error);
-      } finally {
-        setLoadingDolar(false);
+        const venta = response.ok ? Number((await response.json())?.venta) : NaN;
+        if (!(venta > 0)) throw new Error('Cotización no disponible');
+        setDolarOficialVenta(venta);
+      } catch {
+        setErrorCotizacion(true);
       }
     };
     fetchDolarOficial();
@@ -69,12 +86,26 @@ const ParametrosTab: React.FC<ParametrosTabProps> = ({
   const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const formData = new FormData(e.currentTarget);
+
+    // El backend guarda horas enteras
+    const horasAnuales = Math.round(horasCalculadas);
+    if (horasAnuales < 1 || horasAnuales > HORAS_ANUALES_MAXIMO) {
+      toast.error(`Revisá los días y las horas: el total anual tiene que estar entre 1 y ${HORAS_ANUALES_MAXIMO.toLocaleString('es-AR')} horas.`);
+      return;
+    }
+
+    let costoHoraManual: number | null = null;
+    if (usarCostoManual) {
+      costoHoraManual = validarCostoManual();
+      if (costoHoraManual === null) return;
+    }
     
     updateConfigMutation.mutate({
-      horas_anuales_trabajadas: Number(formData.get('horas_anuales')) || horasCalculadas,
-      tipo_cambio_usd_ars: dolarOficialVenta || Number(formData.get('tipo_cambio')) || 1335,
+      horas_anuales_trabajadas: horasAnuales,
+      tipo_cambio_usd_ars: cotizacion,
       margen_ganancia_porcentaje: Number(formData.get('margen_ganancia')) || 40,
-      costo_hora_manual_ars: Number(formData.get('costo_hora_manual')) || 29000,
+      // Con el costo manual apagado no se manda, para no pisar el que ya estaba guardado
+      ...(costoHoraManual !== null && { costo_hora_manual_ars: costoHoraManual }),
       usar_costo_manual: usarCostoManual,
     });
   };
@@ -87,7 +118,7 @@ const ParametrosTab: React.FC<ParametrosTabProps> = ({
           Parámetros del Negocio
         </h2>
         <p className="text-dental-gray mt-1">
-          Configura los parámetros clave para tus análisis financieros
+          Configurá los parámetros clave para tus análisis financieros
         </p>
       </div>
 
@@ -105,24 +136,26 @@ const ParametrosTab: React.FC<ParametrosTabProps> = ({
           <div className="space-y-4">
             <div className="grid grid-cols-2 gap-4">
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
+              <label htmlFor="dias-trabajo" className="block text-sm font-medium text-gray-700 mb-2">
                   Días de Trabajo (año)
               </label>
               <input
+                id="dias-trabajo"
                 type="number"
                 value={diasTrabajo}
                 onChange={(e) => setDiasTrabajo(Number(e.target.value))}
                   className="w-full px-4 py-2 border border-gray-300 rounded-xl focus:ring-2 focus:ring-dental-600 focus:border-transparent"
-                  min={100}
+                  min={1}
                   max={365}
                 />
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
+              <label htmlFor="horas-por-dia" className="block text-sm font-medium text-gray-700 mb-2">
                   Horas por Día
               </label>
               <input
+                id="horas-por-dia"
                 type="number"
                 value={horasPorDia}
                 onChange={(e) => setHorasPorDia(Number(e.target.value))}
@@ -140,21 +173,14 @@ const ParametrosTab: React.FC<ParametrosTabProps> = ({
                 <span className="text-2xl font-bold text-dental-600">{horasCalculadas.toLocaleString('es-AR')}h</span>
             </div>
           </div>
-
-            <input
-              type="hidden"
-              name="horas_anuales"
-              value={horasCalculadas}
-            />
           </div>
         </div>
 
-        {/* Tipo de Cambio - Hidden (fetched automatically) */}
-              <input
-                type="hidden"
-                name="tipo_cambio"
-          value={dolarOficialVenta || safeConfig.tipo_cambio_usd_ars}
-        />
+        {errorCotizacion && (
+          <div role="status" className="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+            No pudimos obtener la cotización de hoy. Usamos un valor estimado: 1 USD = {formatPesos(cotizacion)}.
+          </div>
+        )}
 
         {/* Margen de Ganancia */}
         <div className="glass rounded-2xl p-6 shadow-soft border border-white/20">
@@ -172,6 +198,7 @@ const ParametrosTab: React.FC<ParametrosTabProps> = ({
               step={5}
               className="w-full h-3 bg-gradient-to-r from-yellow-200 via-green-200 to-blue-200 rounded-lg appearance-none cursor-pointer"
               id="margen-range"
+              aria-label="Margen de ganancia objetivo"
               onChange={(e) => {
                 const display = document.getElementById('margen-display');
                 if (display) display.textContent = e.target.value + '%';
@@ -197,29 +224,43 @@ const ParametrosTab: React.FC<ParametrosTabProps> = ({
           <div className="space-y-4">
             <div className="flex items-center gap-3">
               <input
+                id="usar-costo-manual"
                 type="checkbox"
                 checked={usarCostoManual}
                 onChange={(e) => setUsarCostoManual(e.target.checked)}
                 className="w-5 h-5 text-dental-600 rounded focus:ring-dental-500"
               />
-              <label className="text-sm font-medium text-gray-700">
+              <label htmlFor="usar-costo-manual" className="text-sm font-medium text-gray-700">
                 Usar costo manual en lugar del calculado
               </label>
             </div>
 
             {usarCostoManual && (
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">
-                  Costo Manual (ARS/hora)
+                <label htmlFor="costo-hora-manual" className="block text-sm font-medium text-gray-700 mb-2">
+                  Costo manual por hora (en pesos)
                 </label>
                 <input
-                  type="number"
-                  name="costo_hora_manual"
-                  defaultValue={safeConfig.costo_hora_manual_ars}
+                  id="costo-hora-manual"
+                  type="text"
+                  inputMode="decimal"
+                  autoComplete="off"
+                  value={costoManual}
+                  onChange={(e) => {
+                    setCostoManual(e.target.value);
+                    setErrorCostoManual('');
+                  }}
+                  onBlur={() => {
+                    if (!costoManual.trim()) return;
+                    const monto = validarCostoManual();
+                    if (monto !== null) setCostoManual(formatMontoAR(monto));
+                  }}
+                  placeholder="Ej: 29.000"
+                  aria-invalid={!!errorCostoManual}
+                  aria-describedby={errorCostoManual ? 'costo-hora-manual-error' : undefined}
                   className="w-full px-4 py-2 border border-gray-300 rounded-xl focus:ring-2 focus:ring-dental-600 focus:border-transparent"
-                  min={1000}
-                  step={100}
                 />
+                {errorCostoManual && <p id="costo-hora-manual-error" className="form-error">{errorCostoManual}</p>}
               </div>
             )}
 
@@ -233,6 +274,9 @@ const ParametrosTab: React.FC<ParametrosTabProps> = ({
                     </span>
                     <motion.button
                       type="button"
+                      role="switch"
+                      aria-checked={verCostoEnDolares}
+                      aria-label="Ver el costo en dólares"
                       whileTap={{ scale: 0.9 }}
                       onClick={() => setVerCostoEnDolares(!verCostoEnDolares)}
                       className={`relative w-14 h-7 rounded-full transition-colors ${
@@ -254,7 +298,7 @@ const ParametrosTab: React.FC<ParametrosTabProps> = ({
                   </div>
                   {dolarOficialVenta && verCostoEnDolares && (
                     <div className="text-xs text-gray-500">
-                      1 USD = ${dolarOficialVenta.toLocaleString('es-AR', { minimumFractionDigits: 2 })}
+                      1 USD = {formatPesos(dolarOficialVenta)}
                     </div>
                   )}
                 </div>
@@ -265,22 +309,13 @@ const ParametrosTab: React.FC<ParametrosTabProps> = ({
                     Costo Calculado Automáticamente:
                   </div>
                   <div className="text-2xl font-bold text-dental-600">
-                    {verCostoEnDolares ? (
-                      <>
-                        ${((costosAnalisis.costo_hora_ars || 0) / (dolarOficialVenta || 1335)).toLocaleString('es-AR', { 
-                          minimumFractionDigits: 2,
-                          maximumFractionDigits: 2 
-                        })} USD
-                      </>
-                    ) : (
-                      <>
-                        ${costosAnalisis.costo_hora_ars?.toLocaleString('es-AR', { minimumFractionDigits: 2 }) || 'N/A'} ARS
-                      </>
-                    )}
+                    {verCostoEnDolares
+                      ? `USD ${formatMontoAR((costosAnalisis.costo_hora_ars || 0) / cotizacion)}`
+                      : formatPesos(costosAnalisis.costo_hora_ars) || 'Sin datos'}
                   </div>
                   {verCostoEnDolares && (
                     <div className="text-xs text-gray-500 mt-1">
-                      ≈ ${costosAnalisis.costo_hora_ars?.toLocaleString('es-AR', { minimumFractionDigits: 2 }) || 'N/A'} ARS
+                      ≈ {formatPesos(costosAnalisis.costo_hora_ars) || 'Sin datos'}
                     </div>
                   )}
                 </div>

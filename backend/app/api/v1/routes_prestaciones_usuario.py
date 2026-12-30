@@ -62,7 +62,7 @@ def get_prestacion_usuario(
     tenant = TenantContext(current_user)
     prestacion = PrestacionesUsuarioService.get_prestacion_usuario(db, prestacion_id, tenant.user_id)
     if not prestacion:
-        raise HTTPException(status_code=404, detail="PrestacionUsuario not found")
+        raise HTTPException(status_code=404, detail="No encontramos la prestación. Actualizá la página y probá de nuevo.")
     return prestacion
 
 
@@ -77,7 +77,7 @@ def update_prestacion_usuario(
     tenant = TenantContext(current_user)
     updated = PrestacionesUsuarioService.update_prestacion_usuario(db, prestacion_id, prestacion, tenant.user_id)
     if not updated:
-        raise HTTPException(status_code=404, detail="PrestacionUsuario not found")
+        raise HTTPException(status_code=404, detail="No encontramos la prestación. Actualizá la página y probá de nuevo.")
     return updated
 
 
@@ -90,4 +90,4 @@ def delete_prestacion_usuario(
 ):
     tenant = TenantContext(current_user)
     if not PrestacionesUsuarioService.delete_prestacion_usuario(db, prestacion_id, tenant.user_id):
-        raise HTTPException(status_code=404, detail="PrestacionUsuario not found")
+        raise HTTPException(status_code=404, detail="No encontramos la prestación. Actualizá la página y probá de nuevo.")
