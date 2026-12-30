@@ -29,6 +29,7 @@ from app.services.google_auth import GoogleAuthService
 from app.services.auditoria import AuditoriaService
 from app.services.password_reset import PasswordResetService
 from app.services import correos
+from app.utils.descargas import cabecera_descarga
 from loguru import logger
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -507,7 +508,7 @@ def download_my_recibo(
     return Response(
         content=RecibosService.pdf(recibo, current_user),
         media_type="application/pdf",
-        headers={"Content-Disposition": f'attachment; filename="Comprobante-Manny-{recibo.numero}.pdf"'},
+        headers=cabecera_descarga(f"Comprobante-Manny-{recibo.numero}.pdf"),
     )
 
 

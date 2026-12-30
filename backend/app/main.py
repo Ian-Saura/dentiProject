@@ -33,10 +33,13 @@ from app.middleware.audit import AuditMiddleware
 
 settings = get_settings()
 
+# La documentación interactiva describe la API completa: en producción no se publica
+publicar_docs = not settings.es_produccion()
 app = FastAPI(
     title=settings.app_name,
-    openapi_url=f"{settings.api_prefix}/openapi.json",
-    docs_url=f"{settings.api_prefix}/docs",
+    openapi_url=f"{settings.api_prefix}/openapi.json" if publicar_docs else None,
+    docs_url=f"{settings.api_prefix}/docs" if publicar_docs else None,
+    redoc_url=None,
 )
 
 # Middleware (order matters - last added = first executed)

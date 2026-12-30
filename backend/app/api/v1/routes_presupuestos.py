@@ -19,6 +19,7 @@ from app.schemas import (
 )
 from app.services.presupuestos import PresupuestosService
 from app.utils import validate_pagination_params
+from app.utils.descargas import cabecera_descarga
 
 router = APIRouter(prefix="/presupuestos", tags=["presupuestos"])
 
@@ -141,9 +142,4 @@ def export_pdf(
         pdf, filename = PresupuestosService.pdf_bytes(db, presupuesto_id, tenant.user_id)
     except ValueError as e:
         raise HTTPException(status_code=404, detail=str(e))
-    safe_name = filename.replace('"', "")
-    return Response(
-        content=pdf,
-        media_type="application/pdf",
-        headers={"Content-Disposition": f'attachment; filename="{safe_name}"'},
-    )
+    return Response(content=pdf, media_type="application/pdf", headers=cabecera_descarga(filename))
