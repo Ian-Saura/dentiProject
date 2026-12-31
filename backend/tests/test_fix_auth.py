@@ -13,6 +13,7 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from app.core import config
+from app.core.tiempo import hoy_argentina
 from app.core.security import create_access_token, get_password_hash, login_limiter, verify_password
 from app.db.base import Base
 from app.db.session import get_db
@@ -373,6 +374,64 @@ def test_admin_desactiva_y_el_usuario_pierde_acceso(client, db):
     )
     assert response.status_code == 200, response.text
     assert client.get("/v1/analytics/kpis", headers=auth(usuario)).status_code == 403
+
+
+# ---------------------------------------------------------------------------
+# Prueba gratuita vencida
+# ---------------------------------------------------------------------------
+
+def test_prueba_vencida_solo_deja_ver_la_cuenta(client, db):
+    ayer = hoy_argentina() - timedelta(days=1)
+    usuario = crear_usuario(db, "ana", plan="trial", fecha_vencimiento=ayer)
+
+    # Puede entrar, ver sus datos, el estado del plan y sus comprobantes
+    assert login(client, "ana").status_code == 200
+    assert client.get("/v1/auth/me", headers=auth(usuario)).status_code == 200
+    assert client.get("/v1/auth/me/recibos", headers=auth(usuario)).status_code == 200
+    estado = client.get("/v1/auth/me/plan-status", headers=auth(usuario)).json()
+    assert estado["trial_expirado"] is True and estado["puede_usar_app"] is False
+
+    # Todo lo demás queda bloqueado, también cargar datos
+    for metodo, ruta in (
+        ("get", "/v1/pacientes"),
+        ("get", "/v1/analytics/kpis"),
+        ("get", "/v1/turnos"),
+        ("post", "/v1/pacientes"),
+    ):
+        extra = {"json": {"nombre": "X", "apellido": "Y"}} if metodo == "post" else {}
+        response = getattr(client, metodo)(ruta, headers=auth(usuario), **extra)
+        assert response.status_code == 403, ruta
+        detalle = response.json()["detail"]
+        assert detalle["error"] == "trial_expired", ruta
+        assert detalle["plan_status"]["trial_expirado"] is True
+    assert db.query(Paciente).count() == 0
+
+
+def test_prueba_en_su_ultimo_dia_sigue_funcionando(client, db):
+    usuario = crear_usuario(db, "ana", plan="trial", fecha_vencimiento=hoy_argentina())
+    assert client.get("/v1/analytics/kpis", headers=auth(usuario)).status_code == 200
+    estado = client.get("/v1/auth/me/plan-status", headers=auth(usuario)).json()
+    assert estado["dias_restantes"] == 0 and estado["puede_usar_app"] is True
+
+
+def test_prueba_vencida_no_bloquea_a_quien_paga_ni_al_admin(client, db):
+    ayer = hoy_argentina() - timedelta(days=1)
+    premium = crear_usuario(db, "paga", plan="premium", fecha_vencimiento=ayer)
+    admin = crear_usuario(db, "jefa", rol=RoleType.admin, plan="trial", fecha_vencimiento=ayer)
+    sin_fecha = crear_usuario(db, "nueva", plan="trial", fecha_vencimiento=None)
+    for usuario in (premium, admin, sin_fecha):
+        assert client.get("/v1/analytics/kpis", headers=auth(usuario)).status_code == 200, usuario.username
+
+
+def test_al_pasar_a_premium_recupera_el_acceso(client, db):
+    admin = crear_usuario(db, "jefa", rol=RoleType.admin)
+    usuario = crear_usuario(db, "ana", plan="trial", fecha_vencimiento=hoy_argentina() - timedelta(days=30))
+    assert client.get("/v1/analytics/kpis", headers=auth(usuario)).status_code == 403
+    response = client.post(
+        f"/v1/admin/users/{usuario.id}/assign-plan", json={"plan": "premium"}, headers=auth(admin)
+    )
+    assert response.status_code == 200, response.text
+    assert client.get("/v1/analytics/kpis", headers=auth(usuario)).status_code == 200
 
 
 # ---------------------------------------------------------------------------

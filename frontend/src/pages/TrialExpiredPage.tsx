@@ -1,7 +1,9 @@
 import { motion } from 'framer-motion';
-import { AlertCircle, CreditCard, CheckCircle, ArrowRight, Mail } from 'lucide-react';
+import { AlertCircle, CreditCard, CheckCircle, ArrowRight, LogOut, Mail } from 'lucide-react';
+import { useAuth } from '@/contexts/AuthContext';
 
 export default function TrialExpiredPage() {
+  const { logout } = useAuth();
   const handlePayment = () => {
     // Redirect a MercadoPago
     window.location.href = 'https://www.mercadopago.com.ar/subscriptions/checkout?preapproval_plan_id=e3cbe4338d4d424abb2b4b3da6d229e1';
@@ -116,26 +118,17 @@ export default function TrialExpiredPage() {
                 info@manny.com.ar
               </a>
             </div>
+            <button
+              type="button"
+              onClick={logout}
+              className="mt-4 mx-auto text-sm text-gray-500 hover:text-gray-700 font-medium flex items-center justify-center gap-2 transition-colors"
+            >
+              <LogOut className="w-4 h-4" />
+              Cerrar sesión
+            </button>
           </div>
         </div>
       </motion.div>
     </div>
   );
 }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-

@@ -28,17 +28,6 @@ class UserService:
         return UserResponse(**user_dict)
     
     @staticmethod
-    def is_trial_expired(user: Usuario) -> bool:
-        """Verifica si el trial del usuario ha expirado"""
-        if user.plan != "trial":
-            return False  # No es trial, no puede expirar
-        
-        if not user.fecha_vencimiento:
-            return False  # No tiene fecha de vencimiento configurada
-        
-        return datetime.utcnow().date() > user.fecha_vencimiento
-    
-    @staticmethod
     def generate_username(db: Session, email: str) -> str:
         """Genera un username único a partir del email (lo que va antes de la @)."""
         base = "".join(c for c in email.split("@")[0].lower() if c.isalnum() or c in "._-")[:40]

@@ -11,6 +11,8 @@ from sqlalchemy.orm import Session, joinedload
 from app.core.config import get_settings
 from app.db.session import get_db
 from app.models import Usuario
+from app.models.roles import RoleType
+from app.services.plan_service import MENSAJE_PRUEBA_VENCIDA, PlanService
 
 settings = get_settings()
 security = HTTPBearer()
@@ -22,6 +24,12 @@ CUENTA_INACTIVA = {
 # Lo único que puede usar una cuenta desactivada: el frontend lee sus datos para
 # mostrarle la pantalla de cuenta suspendida.
 RUTAS_CUENTA_INACTIVA = {("GET", f"{settings.api_prefix}/auth/me")}
+
+# Con la prueba gratuita vencida solo queda la propia cuenta: sus datos, el estado del plan,
+# los comprobantes y la contraseña. Todo lo demás responde 403 y el frontend muestra la
+# pantalla para suscribirse.
+PREFIJO_CON_PRUEBA_VENCIDA = f"{settings.api_prefix}/auth/"
+ROLES_SIN_VENCIMIENTO = {RoleType.admin, RoleType.moderator}
 
 
 def get_current_user(
@@ -56,5 +64,17 @@ def get_current_user(
         ruta = (request.method, request.url.path) if request else None
         if ruta not in RUTAS_CUENTA_INACTIVA:
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=CUENTA_INACTIVA)
+
+    # Sin request no se sabe qué ruta es: se bloquea igual
+    if PlanService.prueba_vencida(user) and not (user.role and user.role.name in ROLES_SIN_VENCIMIENTO):
+        if not (request and request.url.path.startswith(PREFIJO_CON_PRUEBA_VENCIDA)):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail={
+                    "error": "trial_expired",
+                    "message": MENSAJE_PRUEBA_VENCIDA,
+                    "plan_status": PlanService.get_plan_status(user),
+                },
+            )
 
     return user

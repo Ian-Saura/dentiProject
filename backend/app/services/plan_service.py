@@ -5,8 +5,12 @@ from typing import Dict, Optional
 
 from sqlalchemy.orm import Session
 
+from app.core.tiempo import hoy_argentina
 from app.models import Usuario
 from app.models.usuarios import Plan
+
+
+MENSAJE_PRUEBA_VENCIDA = "Tu período de prueba terminó. Suscribite a Premium para seguir usando Manny."
 
 
 class PlanService:
@@ -63,29 +67,23 @@ class PlanService:
         Returns:
             Dict con información del plan
         """
-        today = date.today()
-        
-        # Si no tiene plan asignado, asignar trial
-        if not user.plan:
-            user.plan = "trial"
-        
+        today = hoy_argentina()
+        plan = Plan(user.plan) if user.plan else Plan.trial
+
         # Calcular días restantes
         dias_restantes = None
         trial_expirado = False
         puede_usar_app = True
         mensaje = None
-        
-        if user.plan == "trial":
+
+        if plan == Plan.trial:
             if user.fecha_vencimiento:
                 dias_restantes = (user.fecha_vencimiento - today).days
-                
+
                 if dias_restantes < 0:
                     trial_expirado = True
                     puede_usar_app = False
-                    mensaje = (
-                        f"Tu período de prueba ha expirado. "
-                        f"Por favor contacta a nuestro equipo para actualizar a Premium y seguir usando la aplicación."
-                    )
+                    mensaje = MENSAJE_PRUEBA_VENCIDA
                 elif dias_restantes <= 3:
                     mensaje = (
                         f"⚠️ Tu período de prueba expira en {dias_restantes} días. "
@@ -94,12 +92,12 @@ class PlanService:
             else:
                 # Si no tiene fecha de vencimiento, asignarla
                 dias_restantes = 7
-        elif user.plan in ["premium", "enterprise"]:
+        elif plan in (Plan.premium, Plan.enterprise):
             puede_usar_app = True
-            mensaje = f"✨ Plan {user.plan.capitalize()} activo"
-        
+            mensaje = f"✨ Plan {plan.value.capitalize()} activo"
+
         return {
-            "plan": user.plan,
+            "plan": plan,
             "fecha_inicio_plan": user.fecha_inicio_plan.isoformat() if user.fecha_inicio_plan else None,
             "fecha_vencimiento": user.fecha_vencimiento.isoformat() if user.fecha_vencimiento else None,
             "dias_restantes": dias_restantes,
@@ -109,36 +107,7 @@ class PlanService:
         }
     
     @staticmethod
-    def check_plan_access(user: Usuario) -> bool:
-        """
-        Verificar si el usuario tiene acceso activo a la aplicación
-        
-        Args:
-            user: Usuario a verificar
-        
-        Returns:
-            True si tiene acceso, False si no
-        """
-        status = PlanService.get_plan_status(user)
-        return status["puede_usar_app"]
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+    def prueba_vencida(user: Usuario) -> bool:
+        """La prueba gratuita terminó: el último día de uso es `fecha_vencimiento`."""
+        plan = Plan(user.plan) if user.plan else Plan.trial
+        return plan == Plan.trial and user.fecha_vencimiento is not None and user.fecha_vencimiento < hoy_argentina()
